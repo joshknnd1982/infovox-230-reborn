@@ -94,6 +94,55 @@ $(B)/api_test$(EXE): tests/api_test.c include/infovox230.h $(LIB)
 $(B)/ivxsay$(EXE): cli/ivxsay.c cli/audio.h $(AUDIO) include/infovox230.h $(LIB)
 	$(CC) $(CLIFLAGS) cli/ivxsay.c $(AUDIO) -o $@ -L$(B) -linfovox230 $(RPATH) $(AUDIOLIBS)
 
+# The streaming driver (driver/ivxdrv.h): the engine linked in, only ivd_* exported.
+# libivxdrv.a is for linking into another module (the SAPI engine, the Android library);
+# the shared library is for Python ctypes (the NVDA add-on). On Windows both run on
+# Windows XP and later: static C runtime glue, no extra DLLs, subsystem version 5.
+ifeq ($(OS),Windows_NT)
+DRVLIB  = $(B)/ivxdrv.dll
+ifeq ($(ARCH),64)
+XPLD    = -static -Wl,--major-os-version,5,--minor-os-version,2,--major-subsystem-version,5,--minor-subsystem-version,2
+else
+XPLD    = -static -Wl,--major-os-version,5,--minor-os-version,1,--major-subsystem-version,5,--minor-subsystem-version,1
+endif
+else
+DRVLIB  = $(B)/libivxdrv.so
+XPLD    =
+endif
+DRVCFLAGS = $(CFLAGS) $(PIC) -fvisibility=hidden -DIVX_STATIC -Iinclude -Idriver
+DRVOBJ    = $(patsubst src/%.c,$(B)/drv/%.o,$(SRC)) $(B)/drv/infovox230.o $(B)/drv/ivxdict.o
+
+$(B)/drv/%.o: src/%.c $(HDR)
+	@mkdir -p $(B)/drv
+	$(CC) $(DRVCFLAGS) -c $< -o $@
+
+$(B)/drv/%.o: lib/%.c lib/ivxdict.h include/infovox230.h $(HDR)
+	@mkdir -p $(B)/drv
+	$(CC) $(DRVCFLAGS) -c $< -o $@
+
+$(B)/drv/ivxdrv_s.o: driver/ivxdrv.c driver/ivxdrv.h include/infovox230.h
+	@mkdir -p $(B)/drv
+	$(CC) $(DRVCFLAGS) -DIVD_STATIC -c $< -o $@
+
+$(B)/drv/ivxdrv_d.o: driver/ivxdrv.c driver/ivxdrv.h include/infovox230.h
+	@mkdir -p $(B)/drv
+	$(CC) $(DRVCFLAGS) -DIVD_BUILD -c $< -o $@
+
+$(B)/libivxdrv.a: $(DRVOBJ) $(B)/drv/ivxdrv_s.o
+	rm -f $@
+	ar rcs $@ $^
+
+$(DRVLIB): $(DRVOBJ) $(B)/drv/ivxdrv_d.o
+	$(CC) $(CFLAGS) -shared -static-libgcc $(XPLD) $^ -o $@ $(LDLIBS)
+
+$(B)/drv_test$(EXE): tests/drv_test.c $(B)/libivxdrv.a
+	$(CC) $(CLIFLAGS) -msse2 -mfpmath=sse -DIVX_STATIC -DIVD_STATIC -Idriver tests/drv_test.c -o $@ $(B)/libivxdrv.a $(LDLIBS)
+
+drv: $(B)/libivxdrv.a $(DRVLIB)
+
+drv-test: drv $(B)/drv_test$(EXE)
+	$(B)/drv_test$(EXE) ivx22 bin
+
 src/synth_data.c: tools/gen_synth_data.py bin/Ivx230nt.dll
 	python tools/gen_synth_data.py
 
@@ -190,6 +239,7 @@ clean:
 	rm -f build/*.o build/cov/*.o $(TESTS) $(B)/ivxsay$(EXE) $(B)/lib/*.o $(LIB) \
 	      $(B)/api_test$(EXE) $(B)/libinfovox230.dll.a $(B)/infovox230.def \
 	      $(B)/libinfovox230.so.0 $(B)/ivx_types_check.o
+	rm -rf $(B)/drv $(B)/libivxdrv.a $(DRVLIB) $(B)/drv_test$(EXE)
 	rm -rf dist
 
-.PHONY: all test clean dist editor-test
+.PHONY: all test clean dist editor-test drv drv-test
