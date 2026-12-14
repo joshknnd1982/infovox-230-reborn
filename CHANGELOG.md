@@ -1,6 +1,26 @@
 # Changelog
 
-## 1.0.0 Android APK, 2026-12-14 (added to the 1.0.0 test release)
+## 1.0.0 full release, 2026-12-14
+
+### Changed
+
+- The 1.0.0 test release is now a full release, at the owner's word. The files did
+  not change: the same installers, NVDA add-on and APK, with the same SHA-256 as
+  before.
+- The release also holds each of those files under a name without the version
+  number (`infovox-230-reborn-sapi5-setup.exe`,
+  `infovox-230-reborn-sapi5-setup-xp.exe`, `infovox230Reborn.nvda-addon`,
+  `infovox-230-reborn.apk`): the same bytes, also listed in `SHA256SUMS.txt`. The
+  README's download links use these names, so they always fetch the newest release.
+- The README has a Download section near the top: a direct link for each file and
+  what each one is for.
+
+### Not tested
+
+- Still nothing ran on a phone, inside NVDA, or on a real Windows XP, and the
+  installers were not run (see 1.0.0 below).
+
+## 1.0.0 Android APK, 2026-12-14 (added to the 1.0.0 release)
 
 ### Added
 
@@ -38,7 +58,10 @@
 - The APK has not run on a phone. Not shown: that it installs, that Android lists
   the engine, how it sounds and how fast it is there.
 
-## 1.0.0, 2026-12-14 (test release)
+## 1.0.0, 2026-12-14 (release)
+
+First published as a test release; made the full release the same day, with the
+same files.
 
 First release of the speech engines built on the C port.
 
