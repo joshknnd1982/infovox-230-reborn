@@ -1,6 +1,6 @@
 # NEXT_PROMPT: Infovox 230 Reborn and Keynote Gold speech engines
 
-Written: 2026-12-14 17:10 EST. The prompt "make every release a full release and
+Written: 2026-12-14 17:25 EST. The prompt "make every release a full release and
 easy to find" is finished for these two repositories.
 
 ## Where we are
@@ -55,6 +55,9 @@ Working copies on this PC:
   the repository's front page instead of the full `README.md`.
 - `CHANGELOG.md` of each: a new top section for the full release; the old headings
   say "release" instead of "test release".
+- Each repository's website field on GitHub now points at its newest release, and
+  each got topics (text-to-speech, nvda, sapi5, android, accessibility and others) so
+  that people searching GitHub find it.
 - The same prompt made Echo GPPC for Android 1.0.0 a full release and gave Echo GPPC
   for Windows a Download section (their own `NEXT_PROMPT.md` files say more).
 
