@@ -208,6 +208,7 @@ void *ivd_open(void)
     d->cfg[IVD_CFG_TRIM_START] = 1;
     d->cfg[IVD_CFG_END_PAUSE_MS] = 60;
     d->cfg[IVD_CFG_BLOCK] = 441;
+    d->cfg[IVD_CFG_MAX_PAUSE_MS] = -1;
     return d;
 }
 
@@ -293,6 +294,7 @@ int ivd_config(void *h, int key, int value)
     case IVD_CFG_CHARSET:     r = ivx_set(d->e, IVX_CHARSET, value); break;
     case IVD_CFG_TRIM_START:  value = value != 0; break;
     case IVD_CFG_END_PAUSE_MS:
+    case IVD_CFG_MAX_PAUSE_MS:
         if (value < -1 || value > 60000)
             r = IVX_E_RANGE;
         break;
@@ -455,8 +457,12 @@ static void audio(Ivd *d, const short *s, int n)
         hold(d, s, n);
         return;
     }
+    /* the held silence was inside the speech: all of it, or what the pause limit allows */
+    if (d->started && d->cfg[IVD_CFG_MAX_PAUSE_MS] >= 0)
+        flush_held(d, (int)((long long)d->cfg[IVD_CFG_MAX_PAUSE_MS] * d->cfg[IVD_CFG_SAMPLE_RATE] / 1000));
+    else
+        flush_held(d, d->nheld);
     d->started = 1;
-    flush_held(d, d->nheld);
     emit(d, s, last + 1);
     if (last + 1 < n)
         hold(d, s + last + 1, n - last - 1);

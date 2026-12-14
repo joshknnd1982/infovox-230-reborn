@@ -468,6 +468,80 @@ static void test_features(const char *dir)
     free(c.s);
 }
 
+/* the longest run of silent samples between the first and the last sound, and the
+ * number of samples that are not silent */
+static void pauses(const Cap *c, int *longest, int *loud)
+{
+    int i, run = 0, seen = 0;
+
+    *longest = 0;
+    *loud = 0;
+    for (i = 0; i < c->n; i++) {
+        if (quiet(c->s[i])) {
+            run++;
+        } else {
+            if (seen && run > *longest)
+                *longest = run;
+            run = 0;
+            seen = 1;
+            (*loud)++;
+        }
+    }
+}
+
+/* three sentences with a mark before each, on a fresh engine (a used engine does not
+ * repeat itself to the sample), with the given pause limit */
+static int say3(const char *path, int limit, Cap *c)
+{
+    void *h = open_raw(path);
+    int ok;
+
+    cap_reset(c);
+    ok = ivd_config(h, IVD_CFG_MAX_PAUSE_MS, limit) == 0 && ivd_begin(h, on_audio, c) == 0 &&
+         ivd_mark(h, 1) == 0 && ivd_text(h, "Hello there. ", -1) == 0 &&
+         ivd_mark(h, 2) == 0 && ivd_text(h, "How are you today? ", -1) == 0 &&
+         ivd_mark(h, 3) == 0 && ivd_text(h, "I am fine.", -1) == 0 && ivd_end(h) == 0;
+    ivd_close(h);
+    return ok;
+}
+
+/* the limit on the pauses inside the speech */
+static void test_pause_limit(const char *dir)
+{
+    char path[600];
+    Cap a = {0}, b = {0}, c = {0};
+    int la, lb, na, nb, limit = 200 * 22050 / 1000, k;
+    void *h;
+
+    path_of(path, sizeof path, dir, "amrules");
+    CHECK(say3(path, -1, &a), "pause limit: reference");
+    pauses(&a, &la, &na);
+    CHECK(la > 2 * limit, "pause limit: the engine's own sentence pause is %d samples", la);
+
+    CHECK(say3(path, 200, &b), "pause limit: limited");
+    pauses(&b, &lb, &nb);
+    CHECK(lb <= limit + 441 && lb >= limit, "pause limit: longest pause %d samples, limit %d", lb, limit);
+    CHECK(nb == na, "pause limit: sound was lost (%d of %d samples)", nb, na);
+    CHECK(b.n < a.n, "pause limit: nothing was cut (%d, %d)", b.n, a.n);
+    CHECK(b.nmarks == 3 && a.nmarks == 3, "pause limit: marks %d and %d of 3", b.nmarks, a.nmarks);
+    for (k = 0; k < 3 && k < b.nmarks; k++)
+        CHECK(b.mark[k] == k + 1 && b.markat[k] <= a.markat[k] && (k == 0 || b.markat[k] > b.markat[k - 1]),
+              "pause limit: mark %d at %d (was at %d)", k + 1, b.markat[k], a.markat[k]);
+    printf("  pause limit 200 ms: sentence pause %d ms cut to %d ms, %d ms of audio instead of %d ms\n",
+           la * 1000 / 22050, lb * 1000 / 22050, (int)((long long)b.n * 1000 / 22050),
+           (int)((long long)a.n * 1000 / 22050));
+
+    /* a limit above every pause changes nothing */
+    CHECK(say3(path, 60000, &c), "pause limit: high limit");
+    CHECK(same(&a, &c), "pause limit: a high limit changed the audio (%d, %d)", c.n, a.n);
+    h = open_raw(path);
+    CHECK(ivd_config(h, IVD_CFG_MAX_PAUSE_MS, -2) != 0, "pause limit: -2 accepted");
+    ivd_close(h);
+    free(a.s);
+    free(b.s);
+    free(c.s);
+}
+
 int main(int argc, char **argv)
 {
     int k;
@@ -479,6 +553,7 @@ int main(int argc, char **argv)
     for (k = 1; k < argc; k++)
         test_dir(argv[k]);
     test_features(argv[1]);
+    test_pause_limit(argv[1]);
     printf("drv_test: %ld checks, %ld failures\n", checks, failures);
     return failures != 0;
 }

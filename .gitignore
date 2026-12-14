@@ -24,3 +24,7 @@ __pycache__/
 
 # xtra goodies
 xtras/
+
+# SAPI 5 engine, voice manager and installer outputs
+/sapi/build/
+/sapi/installer/out/

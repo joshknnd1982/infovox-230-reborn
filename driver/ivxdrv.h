@@ -62,6 +62,9 @@ enum {
     IVD_CFG_TRIM_START,    /* 1 (default): drop the silence before the first sound */
     IVD_CFG_END_PAUSE_MS,  /* silence kept after the last sound, default 60; -1 = all */
     IVD_CFG_BLOCK,         /* most samples per audio callback, 64..8192, default 441 */
+    IVD_CFG_MAX_PAUSE_MS,  /* longest silence left inside the speech, such as the pause
+                              between two sentences (about 900 ms in English); longer
+                              ones are cut to this. -1 (default): all are left as they are */
     IVD_NCFG
 };
 

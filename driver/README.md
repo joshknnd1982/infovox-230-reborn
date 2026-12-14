@@ -12,6 +12,9 @@ What it adds to the library:
 - Volume, removal of the silence the engine puts before an utterance (about 100 ms),
   and a limit on the silence it leaves after the last word (about 1 second in English;
   the driver keeps 60 ms unless told otherwise). This is what makes the voice answer fast.
+- A limit on the pauses inside the speech (`IVD_CFG_MAX_PAUSE_MS`). The engine leaves
+  about 900 ms between two sentences; with a limit of 200 the same text is heard with
+  200 ms pauses, and no sound is lost. Off unless asked for.
 - The voice settings under the names of the original Infovox voice dialog (speaker,
   pitch, intonation, aspiration) plus speed, and the table of the 60 stock voices
   (12 languages, 5 speakers) with the values of the original installer.
