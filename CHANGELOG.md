@@ -78,4 +78,5 @@ First release of the speech engines built on the C port.
 - Nothing ran on a real Windows XP. The programs are checked to use only functions
   Windows XP has.
 - The NVDA add-on did not run inside NVDA.
-- The Android APK is not built, and nothing ran on a phone or an ARM processor.
+- The Android APK was not built yet at this point (it was added later the same
+  day: see the section above). Nothing ran on a phone.
