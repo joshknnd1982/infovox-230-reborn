@@ -1,11 +1,43 @@
 # NEXT_PROMPT: Infovox 230 Reborn and Keynote Gold speech engines
 
-Written: 2026-12-14 13:12 EST
+Written: 2026-12-14 13:26 EST
 
-Working folder: `C:\Users\joshk\OneDrive\dev\sapivoice`
-Repositories in it: `infovox-230-reborn`, `keynote-gold-c89` (both on GitHub
-under joshknnd1982, branch `main`), `BstSpeech-sapi` (the template, unchanged).
-Notes in the working folder: `PLAN.md`, `DECISIONS.md`, `TOOLS.md`, `AUDIT.md`.
+## Latest: the APKs are built and released, the wrap-up is not finished
+
+The session stopped at the usage limit. State:
+
+- The owner accepted the Android SDK license. Platform 35, build-tools
+  35.0.0 and NDK 27.3.13750724 are installed in
+  `C:\Users\joshk\tools\android-sdk`.
+- Both APKs were built with `android/build_apk.sh` at the first try and
+  added to the pre-releases with checksums: `infovox-230-reborn-1.0.0.apk`
+  (Infovox v1.0.0) and `keynote-gold-1.1.0.apk` (Keynote v1.1.0).
+- Signing key: `C:\Users\joshk\tools\keys\android-test.keystore`
+  (standard debug alias and password). Keep that folder for ever.
+- Checked: manifest, both ARM libraries (16 KB page alignment, only
+  JNI_OnLoad exported), zip alignment, signature schemes 1, 2 and 3.
+  The 32-bit ARM objects from the Infovox APK, linked with Android's own
+  C library, ran on the emulated processor: 120 of 120 utterances the same
+  as on the PC.
+- Not finished: the same run for 64-bit ARM and for Keynote. Android's
+  allocator uses tagged addresses, which the emulator does not ignore. The
+  work-in-progress runner is `C:\Users\joshk\tools\build\armrun_bionic_wip.py`
+  (not committed; the committed `armrun.py` is the tested one).
+- Not done: changelog and README lines for the APKs, DECISIONS and PLAN
+  entries, deleting the downloaded tools (list in `TOOLS.md`, add
+  `C:\Users\joshk\tools\build`), nothing ran on a phone.
+
+Next prompt:
+
+```
+Continue in C:\Users\joshk\OneDrive\dev\sapivoice. Read NEXT_PROMPT.md first.
+Finish the wrap-up: update the changelogs, android/README.md, PLAN.md and
+DECISIONS.md for the built APKs, commit and push, then delete the
+downloaded tools listed in TOOLS.md except C:\Users\joshk\tools\keys.
+I have no Android phone: do not ask me to try the APKs.
+```
+
+The sections below are from before the APK build.
 
 ## Where we are
 

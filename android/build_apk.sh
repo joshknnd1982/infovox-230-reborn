@@ -123,5 +123,5 @@ apk=$OUT/$APK_NAME-$VERSION.apk
 "$JAVA_HOME/bin/java" -jar "$BUILD_TOOLS/lib/apksigner.jar" sign --ks "$KEYSTORE" --ks-key-alias "$KEY_ALIAS" \
     --ks-pass "pass:$KEYSTORE_PASS" --key-pass "pass:$KEYSTORE_PASS" --min-sdk-version "$MIN_SDK" --out "$apk" "$OUT/aligned.apk"
 "$JAVA_HOME/bin/java" -jar "$BUILD_TOOLS/lib/apksigner.jar" verify --min-sdk-version "$MIN_SDK" "$apk"
-"$BUILD_TOOLS/aapt2" dump badging "$apk" | grep -E "^package|^sdkVersion|^targetSdkVersion|^native-code|^application-label:"
+"$BUILD_TOOLS/aapt2" dump badging "$apk" | grep -E "^package|^minSdkVersion|^sdkVersion|^targetSdkVersion|^native-code|^application-label:"
 echo "built $apk, $(wc -c <"$apk") bytes"
