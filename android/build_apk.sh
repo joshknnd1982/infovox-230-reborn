@@ -54,9 +54,14 @@ echo "$APP_NAME $VERSION: SDK platform $TARGET_SDK, $(basename "$BUILD_TOOLS") b
 mkdir -p "$OUT/gen/res/values" "$OUT/gen/res/xml" "$OUT/classes" "$OUT/dex" "$OUT/apk"
 
 # ---- the native library, for each kind of processor ---------------------------------------
+# -fno-strict-aliasing: the engines read the same memory through pointers of different
+#   types. Without it the compiler may reorder those reads and writes: the Infovox
+#   engine then never comes back from a sentence on 64-bit ARM.
 # -fsigned-char: char is unsigned on ARM and signed on the PCs the engines came from.
 # -ffp-contract=off: no fused multiply-add, so that the arithmetic is the PC's.
 # max-page-size 16384: Android 15 phones with 16 KB memory pages load the library.
+# android/test/arm_check.sh reads the next line, to try the same flags on emulated ARM.
+NATIVE_COMMON="-O2 -fno-strict-aliasing -fsigned-char -ffp-contract=off"
 for abi in $ABIS; do
     case $abi in
     arm64-v8a) target=aarch64-linux-android$MIN_SDK; extra= ;;
@@ -67,7 +72,7 @@ for abi in $ABIS; do
     esac
     obj=$OUT/obj/$abi
     mkdir -p "$obj" "$OUT/apk/lib/$abi"
-    flags="--target=$target $extra -O2 -fPIC -fsigned-char -ffp-contract=off -fvisibility=hidden -ffunction-sections -fdata-sections"
+    flags="--target=$target $extra $NATIVE_COMMON -fPIC -fvisibility=hidden -ffunction-sections -fdata-sections"
     echo "[$abi] engine"
     ls $NATIVE_SOURCES | xargs -P "$JOBS" -I{} sh -c '
         o='"$obj"'/$(basename {} .c).o

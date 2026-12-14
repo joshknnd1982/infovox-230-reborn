@@ -15,9 +15,10 @@ without a store.
 
 ## State
 
-The source is complete and tested on a desktop computer (see Test). **The APK has not
-been built and nothing has run on a phone yet.** Building needs the Android SDK, and
-its license has to be accepted by the owner first.
+The source is complete. It is tested on a desktop computer, and the engine, compiled
+as for Android, is tested on emulated 64-bit and 32-bit ARM processors (see Test).
+**The APK has not been built and nothing has run on a phone yet.** Building needs the
+Android SDK, and its license has to be accepted by the owner first.
 
 ## Files
 
@@ -33,7 +34,8 @@ its license has to be accepted by the owner first.
 | `java/.../TtsService.java` | the Android speech service |
 | `java/.../SettingsActivity.java` | the settings screen |
 | `java/.../CheckVoiceData.java`, `GetSampleText.java` | answers for Android's settings |
-| `test/` | the desktop test and its stand-ins for Android |
+| `test/run_desktop.sh`, `DesktopTest.java`, `fakeandroid/` | the desktop test and its stand-ins for Android |
+| `test/arm_check.sh`, `arm_check.c`, `armrun.py` | the engine on emulated ARM processors |
 
 Everything but `app.conf`, `EngineImpl.java` and this file is the same in the
 Keynote Gold repository (`keynote-gold-c89`). Edit the shared files here.
@@ -54,8 +56,11 @@ The result is `build/android/infovox-230-reborn-<version>.apk`. The script signs
 with the key named by `KEYSTORE` (default: the Android debug key, made on first use).
 Keep that key file: an update must be signed with the same key as the installed app.
 
-The engine is compiled with `-fsigned-char` (plain `char` is unsigned on ARM) and
-`-ffp-contract=off` (no fused multiply-add), so that it computes as on a PC.
+The engine is compiled with `-fsigned-char` (plain `char` is unsigned on ARM),
+`-ffp-contract=off` (no fused multiply-add) and `-fno-strict-aliasing`, so that it
+computes as on a PC. The last one is needed: without it the engine never came back
+from a sentence on 64-bit ARM (found with `test/arm_check.sh`; the cause is in the
+comment in `build_apk.sh`).
 
 ## Test
 
@@ -74,9 +79,22 @@ request, and requests for languages the engine lacks. Last run: 351 checks, 0 fa
 With `ANDROID_JAR` set to an `android.jar`, the whole app is also compiled against
 Android's real classes.
 
-What this cannot show: that the APK installs, that Android lists the engine, how it
-sounds on a phone's speaker, how fast a phone is, and that the engine computes the
-same on an ARM processor. Those need a phone.
+```
+ZIG=/path/to/zig sh android/test/arm_check.sh
+```
+
+This shows that the engine computes the same on ARM as on a PC. It compiles the engine
+and the driver with the flags of `build_apk.sh`, as Linux programs for 64-bit ARM and
+for 32-bit ARM, and runs them on an emulated processor. It needs the Zig compiler
+(which, like Android's, is clang) and Python with the `unicorn` package
+(`pip install unicorn`); `armrun.py` plays the part of Linux for the program. 120
+utterances are spoken: every language with every speaker and with several speeds,
+pitches, reading modes and pause limits, with both versions of the language files.
+Last run: on both kinds of ARM, all 120 have the same number of samples and the same
+checksum as on the PC.
+
+What these cannot show: that the APK installs, that Android lists the engine, how it
+sounds on a phone's speaker and how fast a phone is. Those need a phone.
 
 ## How it answers fast
 

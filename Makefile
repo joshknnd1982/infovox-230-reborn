@@ -16,7 +16,11 @@ BSUF    = 64
 else
 BSUF    =
 endif
-CFLAGS  = -std=c11 -O2 -Wall -Wextra -m$(ARCH) -msse2 -mfpmath=sse -Isrc -Itools/ghidra
+# -fno-strict-aliasing: like the DLL, the port reaches the list anchors inside the Core
+# through node pointers (SEGS_HEAD, SEGS_TAIL). A compiler that assumes pointers of
+# different types never share memory may reorder those reads and writes: clang for
+# 64-bit ARM did, and seg_hold then left a list that never ends (android/test/arm_check.sh).
+CFLAGS  = -std=c11 -O2 -fno-strict-aliasing -Wall -Wextra -m$(ARCH) -msse2 -mfpmath=sse -Isrc -Itools/ghidra
 LDLIBS  = -lm
 
 SRC     = src/synth.c src/synth_data.c src/mem.c \

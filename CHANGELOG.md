@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Android: on 64-bit ARM the engine never came back from the first sentence. The
+  engine reaches its list anchors through pointers of another type, and the compiler
+  for ARM reordered those reads and writes. It is now compiled with
+  `-fno-strict-aliasing`, for Android and, to be safe, on Windows too (`Makefile`).
+  The released Windows programs are not affected: their tests against the original
+  DLL pass with and without the option.
+
+### Added
+
+- `android/test/arm_check.sh`: runs the engine, compiled as for Android, on emulated
+  64-bit and 32-bit ARM processors and compares its sound with the PC's.
+
+### Tested
+
+- Emulated ARM, 64-bit and 32-bit: 120 utterances in all 12 languages, each the same
+  as on the PC to the sample.
+- After the change of the compiler option: the tests against the original DLL
+  (184936 checks), the library test (1071349 checks) and the driver test (1070
+  checks, 32-bit and 64-bit): 0 failures.
+
 ## 1.0.0, 2026-12-14 (test release)
 
 First release of the speech engines built on the C port.
