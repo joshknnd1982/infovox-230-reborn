@@ -137,12 +137,18 @@ bool read_token(const wchar_t *token, int view, VoiceDef *out);
 bool stock_disabled(const wchar_t *token, int view);
 LONG set_stock_disabled(const wchar_t *token, int view, bool disabled);
 
+// the token names of this engine's voices in a view; returns how many
+int list_tokens(int view, wchar_t (*out)[96], int max);
+// is this a token name of this engine, made of letters, digits, - and _ only?
+bool valid_token(const wchar_t *token);
+
 // write every available, not disabled stock voice of this view; remove all of this engine
 LONG register_stock_voices(HINSTANCE module);
 void unregister_all_voices();
 
 // voice files: text, [Voice] with Name= and one line for each parameter
-bool export_voice(const VoiceDef &v, const wchar_t *path);
+// with_token: also the token name and the stock flag (see voices.cpp)
+bool export_voice(const VoiceDef &v, const wchar_t *path, bool with_token);
 bool import_voice(const wchar_t *path, VoiceDef *out);
 
 }  // namespace tts

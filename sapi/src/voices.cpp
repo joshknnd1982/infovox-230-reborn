@@ -423,6 +423,36 @@ LONG register_stock_voices(HINSTANCE module)
     return result;
 }
 
+int list_tokens(int view, wchar_t (*out)[96], int max)
+{
+    HKEY k;
+    wchar_t name[128];
+    int n = 0;
+    if (open_key(HKEY_LOCAL_MACHINE, kTokensPath, view, KEY_READ, &k) != ERROR_SUCCESS) return 0;
+    for (DWORD i = 0; n < max; i++) {
+        DWORD cap = 128;
+        LONG r = RegEnumKeyExW(k, i, name, &cap, NULL, NULL, NULL, NULL);
+        if (r == ERROR_NO_MORE_ITEMS) break;
+        if (r != ERROR_SUCCESS) continue;
+        if (starts_with(name, eng::kTokenPrefix) && wcslen(name) < 96) copy(out[n++], 96, name);
+    }
+    RegCloseKey(k);
+    return n;
+}
+
+bool valid_token(const wchar_t *token)
+{
+    size_t n = wcslen(token);
+    if (n >= 96 || n <= wcslen(eng::kTokenPrefix) || !starts_with(token, eng::kTokenPrefix)) return false;
+    for (size_t i = 0; i < n; i++) {
+        wchar_t c = token[i];
+        bool ok = (c >= L'0' && c <= L'9') || (c >= L'A' && c <= L'Z') || (c >= L'a' && c <= L'z') || c == L'_' ||
+                  c == L'-';
+        if (!ok) return false;
+    }
+    return true;
+}
+
 void unregister_all_voices()
 {
     HKEY k;
@@ -448,6 +478,8 @@ void unregister_all_voices()
 //   Engine=<product>
 //   Name=<name>
 //   <parameter key>=<number>     one line for each parameter
+// The voice manager also uses such a file to hand a voice to its own copy that runs
+// with administrator rights; that file has two more lines, Token= and Stock=.
 
 static bool write_utf8(HANDLE f, const wchar_t *s)
 {
@@ -458,7 +490,7 @@ static bool write_utf8(HANDLE f, const wchar_t *s)
     return WriteFile(f, buf, (DWORD)(n - 1), &done, NULL) && done == (DWORD)(n - 1);
 }
 
-bool export_voice(const VoiceDef &v, const wchar_t *path)
+bool export_voice(const VoiceDef &v, const wchar_t *path, bool with_token)
 {
     const ParamDesc *p = eng::params();
     wchar_t line[512];
@@ -471,6 +503,13 @@ bool export_voice(const VoiceDef &v, const wchar_t *path)
     append(line, 512, L"\r\nName=");
     append(line, 512, v.name);
     append(line, 512, L"\r\n");
+    if (with_token) {
+        append(line, 512, L"Token=");
+        append(line, 512, v.token);
+        append(line, 512, L"\r\nStock=");
+        append_int(line, 512, v.stock);
+        append(line, 512, L"\r\n");
+    }
     ok = ok && write_utf8(f, line);
     for (int i = 0; i < eng::param_count() && ok; i++) {
         copy(line, 512, p[i].key);
@@ -516,6 +555,8 @@ bool import_voice(const wchar_t *path, VoiceDef *out)
             while (*line == L' ' || *line == L'\t') line++;
             if (same(line, L"Engine")) engine_ok = same(value, eng::kProduct);
             else if (same(line, L"Name")) copy(out->name, 128, value);
+            else if (same(line, L"Token")) copy(out->token, 96, value);
+            else if (same(line, L"Stock")) out->stock = _wtoi(value) != 0;
             else
                 for (int i = 0; i < eng::param_count(); i++)
                     if (same(line, p[i].key)) { out->v[i] = _wtoi(value); any = true; }

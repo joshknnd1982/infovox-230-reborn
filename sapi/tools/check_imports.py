@@ -64,7 +64,7 @@ XP = {
         _filelengthi64 _fileno _fmode _fpreset _fstat _fstat64 _fstati64 _ftime _get_osfhandle
         _initterm _iob _isatty _isctype _lock _lseeki64 _onexit _open _open_osfhandle
         _pctype _read _setjmp _setmode _snprintf _snwprintf _stat _stati64 _strdup _stricmp
-        _strnicmp _unlock _vsnprintf _vsnwprintf _wcsdup _wcsicmp _wcsnicmp _wfopen _wtoi
+        _strnicmp _unlock _vsnprintf _vsnwprintf _wcmdln _wcsdup _wcsicmp _wcsnicmp _wfopen _wtoi
         _wtol _write
         abort acos asin atan atan2 atexit atof atoi atol bsearch calloc ceil clock cos cosh
         exit exp fabs fclose feof ferror fflush fgetc fgetpos fgets floor fmod fopen fprintf
@@ -81,7 +81,7 @@ XP = {
     """,
     "advapi32.dll": """
         RegCloseKey RegCreateKeyExW RegDeleteKeyW RegDeleteValueW RegEnumKeyExW
-        RegEnumValueW RegOpenKeyExW RegQueryInfoKeyW RegQueryValueExW RegSetValueExW
+        RegEnumValueW RegOpenKeyExW RegOverridePredefKey RegQueryInfoKeyW RegQueryValueExW RegSetValueExW
         OpenProcessToken GetTokenInformation AllocateAndInitializeSid FreeSid
         CheckTokenMembership
     """,

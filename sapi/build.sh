@@ -30,20 +30,32 @@ build_arch() {
     for f in ttscore voices $ADAPTER; do
         "$cc" $CXXFLAGS $mflags -c src/$f.cpp -o "$o/obj/$f.o"
     done
+    # the product name and version for the resources
+    {
+        echo "#define PRODUCT_NAME \"$PRODUCT\""
+        echo "#define VERSION_STR \"$VERSION\""
+        echo "#define VERSION_NUM $(echo "$VERSION" | tr . ,),0"
+    } > "$o/obj/product.h"
+    windres=$(dirname "$cc")/windres
+    "$windres" -I"$o/obj" src/version.rc -O coff -o "$o/obj/version_res.o"
     kill=""
     [ "$arch" = x86 ] && kill="-Wl,--kill-at"
     "$cc" -shared $xp $kill -Wl,--enable-stdcall-fixup -o "$o/$DLL_NAME.dll" \
-        "$o/obj/ttscore.o" "$o/obj/voices.o" "$o/obj/$ADAPTER.o" src/exports.def \
+        "$o/obj/ttscore.o" "$o/obj/voices.o" "$o/obj/$ADAPTER.o" "$o/obj/version_res.o" src/exports.def \
         "$drvlib" -lole32 -luuid -ladvapi32 -lshell32 -luser32
     echo "[$arch] built $o/$DLL_NAME.dll"
 
     if [ -f manager/voice_manager.cpp ]; then
-        windres=$(dirname "$cc")/windres
-        "$windres" -DPRODUCT_NAME="\\\"$PRODUCT\\\"" manager/voice_manager.rc -O coff -o "$o/obj/manager_res.o"
-        "$cc" $CXXFLAGS $mflags -c manager/voice_manager.cpp -o "$o/obj/voice_manager.o"
+        rcdef=""
+        case "$("$cc" -print-file-name=default-manifest.o)" in
+            default-manifest.o) ;;                  # the toolchain has none: ours is used
+            *) rcdef="-DTOOLCHAIN_MANIFEST" ;;
+        esac
+        "$windres" $rcdef -I"$o/obj" -Imanager manager/voice_manager.rc -O coff -o "$o/obj/manager_res.o"
+        "$cc" $CXXFLAGS $mflags -Imanager -c manager/voice_manager.cpp -o "$o/obj/voice_manager.o"
         "$cc" $xp -mwindows -municode -o "$o/$MANAGER_NAME.exe" \
             "$o/obj/voice_manager.o" "$o/obj/voices.o" "$o/obj/$ADAPTER.o" "$o/obj/manager_res.o" \
-            "$drvlib" -lole32 -luuid -ladvapi32 -lshell32 -lcomdlg32 -lcomctl32 -lwinmm -lgdi32 -luser32
+            "$drvlib" -lole32 -luuid -ladvapi32 -lshell32 -lcomdlg32 -lwinmm -luser32
         echo "[$arch] built $o/$MANAGER_NAME.exe"
     fi
     if [ -f tools/sapi_probe.cpp ]; then

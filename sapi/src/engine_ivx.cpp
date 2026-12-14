@@ -378,7 +378,7 @@ int extra_count() { return 2; }
 
 const wchar_t *extra_label(int index)
 {
-    return index == 0 ? L"Dictionary for &all languages..." : L"Dictionary for this &language...";
+    return index == 0 ? L"Dictionary for a&ll languages..." : L"Dictionary for this lan&guage...";
 }
 
 const char kDictHelp[] =

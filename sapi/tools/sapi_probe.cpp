@@ -4,16 +4,26 @@
 // The same file for every engine.
 //
 //   sapi_probe list [part of a name]
-//   sapi_probe speak (-v <part of a voice name> | -t <test voice> | -id <token id>)
+//   sapi_probe speak (-v <part of a voice name> | -t <test voice> | -id <token id> | -fake <voice token>)
 //                    (-text "..." | -file <UTF-8 file>) [-xml] [-rate n] [-volume n]
 //                    [-hz n] [-wav <file>] [-events] [-repeat n]
 //                    [-cancel ms] [-skip ms n]
 //   sapi_probe devreg <class id> <engine dll> <test voice> <language id> [Key=number ...]
 //   sapi_probe devunreg <class id> <test voice>
+//   sapi_probe regtest <engine dll>
+//   sapi_probe regtest-clean <engine dll>
 //
 // devreg registers an engine DLL for the current user only (no administrator rights):
 // the class under HKCU\Software\Classes and one voice under HKCU\Software\SapiProbe.
 // That voice is not in the system's voice list; "speak -t" reaches it by its id.
+//
+// regtest runs the DLL's own DllRegisterServer without administrator rights: for the
+// time of that call the probe points HKEY_LOCAL_MACHINE at a key of its own under
+// HKCU\Software\SapiProbe\FakeHKLM (RegOverridePredefKey), then checks what the DLL
+// wrote there: the class and every voice. It then registers the class for the current
+// user, so that "speak -fake <voice token>" speaks through SAPI with exactly the voice
+// data the DLL wrote. regtest-clean runs DllUnregisterServer the same way, checks that
+// nothing of the engine is left, and removes the test keys.
 // Build a 32-bit and a 64-bit probe to test both DLLs.
 //
 // License: GPL-3.0-or-later.
@@ -26,6 +36,9 @@
 extern "C" void __cxa_pure_virtual(void) { ExitProcess(3); }
 
 static const wchar_t kDevTokens[] = L"Software\\SapiProbe\\Tokens";
+static const wchar_t kFake[] = L"Software\\SapiProbe\\FakeHKLM";
+static const wchar_t kFakeTokens[] = L"Software\\SapiProbe\\FakeHKLM\\Software\\Microsoft\\Speech\\Voices\\Tokens";
+static const wchar_t kFakeClasses[] = L"Software\\SapiProbe\\FakeHKLM\\Software\\Classes\\CLSID";
 // {C31ADBAE-527F-4FF5-A230-F62BB61FF70C}: declared by sapi.h, defined here
 static const GUID kWaveFormatEx = {0xc31adbae, 0x527f, 0x4ff5, {0xa2, 0x30, 0xf6, 0x2b, 0xb6, 0x1f, 0xf7, 0x0c}};
 
@@ -281,6 +294,174 @@ static int cmd_devunreg(int argc, wchar_t **argv)
     return 0;
 }
 
+// ---- regtest / regtest-clean -------------------------------------------------------------------------------
+
+static LONG delete_tree(HKEY root, const wchar_t *path)
+{
+    HKEY k;
+    wchar_t name[256], sub[900];
+    LONG r = RegOpenKeyExW(root, path, 0, KEY_READ | KEY_WRITE, &k);
+    if (r != ERROR_SUCCESS) return r == ERROR_FILE_NOT_FOUND ? ERROR_SUCCESS : r;
+    for (;;) {
+        DWORD cap = 256;
+        if (RegEnumKeyExW(k, 0, name, &cap, NULL, NULL, NULL, NULL) != ERROR_SUCCESS) break;
+        _snwprintf(sub, 900, L"%ls\\%ls", path, name);
+        sub[899] = 0;
+        if (delete_tree(root, sub) != ERROR_SUCCESS) break;
+    }
+    RegCloseKey(k);
+    return RegDeleteKeyW(root, path);
+}
+
+static bool reg_str(HKEY root, const wchar_t *path, const wchar_t *name, wchar_t *out, DWORD cap_chars)
+{
+    HKEY k;
+    DWORD type = 0, size = (cap_chars - 1) * sizeof(wchar_t);
+    out[0] = 0;
+    if (RegOpenKeyExW(root, path, 0, KEY_READ, &k) != ERROR_SUCCESS) return false;
+    LONG r = RegQueryValueExW(k, name, NULL, &type, (BYTE *)out, &size);
+    RegCloseKey(k);
+    if (r != ERROR_SUCCESS || type != REG_SZ) return false;
+    out[size / sizeof(wchar_t)] = 0;
+    return true;
+}
+
+static int count_subkeys(HKEY root, const wchar_t *path, DWORD *values)
+{
+    HKEY k;
+    DWORD n = 0, v = 0;
+    if (RegOpenKeyExW(root, path, 0, KEY_READ, &k) != ERROR_SUCCESS) return -1;
+    RegQueryInfoKeyW(k, NULL, NULL, NULL, &n, NULL, NULL, &v, NULL, NULL, NULL, NULL);
+    RegCloseKey(k);
+    if (values) *values = v;
+    return (int)n;
+}
+
+// call DllRegisterServer or DllUnregisterServer of the DLL with HKEY_LOCAL_MACHINE
+// pointed at the probe's own key
+static HRESULT call_with_fake_hklm(const wchar_t *dll, const char *function)
+{
+    typedef HRESULT (WINAPI *Fn)(void);
+    HMODULE m = LoadLibraryW(dll);
+    if (!m) return HRESULT_FROM_WIN32(GetLastError());
+    Fn fn = (Fn)(void *)GetProcAddress(m, function);
+    HKEY fake;
+    HRESULT hr = E_FAIL;
+    if (fn && RegCreateKeyExW(HKEY_CURRENT_USER, kFake, 0, NULL, 0, KEY_ALL_ACCESS, NULL, &fake, NULL) == ERROR_SUCCESS) {
+        if (RegOverridePredefKey(HKEY_LOCAL_MACHINE, fake) == ERROR_SUCCESS) {
+            hr = fn();
+            RegOverridePredefKey(HKEY_LOCAL_MACHINE, NULL);
+        }
+        RegCloseKey(fake);
+    }
+    FreeLibrary(m);
+    return hr;
+}
+
+static bool first_subkey(HKEY root, const wchar_t *path, wchar_t *out, DWORD cap)
+{
+    HKEY k;
+    if (RegOpenKeyExW(root, path, 0, KEY_READ, &k) != ERROR_SUCCESS) return false;
+    LONG r = RegEnumKeyExW(k, 0, out, &cap, NULL, NULL, NULL, NULL);
+    RegCloseKey(k);
+    return r == ERROR_SUCCESS;
+}
+
+static int cmd_regtest(int argc, wchar_t **argv)
+{
+    if (argc < 3) return 2;
+    wchar_t dll[MAX_PATH], clsid[64], path[900], value[600], name[256];
+    int bad = 0;
+    if (!GetFullPathNameW(argv[2], MAX_PATH, dll, NULL)) return 1;
+    delete_tree(HKEY_CURRENT_USER, kFake);
+    HRESULT hr = call_with_fake_hklm(dll, "DllRegisterServer");
+    printf("DllRegisterServer: 0x%08lx\n", (unsigned long)hr);
+    if (FAILED(hr)) return 1;
+
+    // the class
+    if (!first_subkey(HKEY_CURRENT_USER, kFakeClasses, clsid, 64)) {
+        printf("PROBLEM: no class was registered\n");
+        return 1;
+    }
+    _snwprintf(path, 900, L"%ls\\%ls\\InprocServer32", kFakeClasses, clsid);
+    reg_str(HKEY_CURRENT_USER, path, NULL, value, 600);
+    if (_wcsicmp(value, dll) != 0) { printf("PROBLEM: InprocServer32 is not the DLL\n"); bad++; }
+    reg_str(HKEY_CURRENT_USER, path, L"ThreadingModel", value, 600);
+    if (_wcsicmp(value, L"Both") != 0) { printf("PROBLEM: ThreadingModel is not Both\n"); bad++; }
+    fputs("class ", stdout); print_w(clsid); fputs("\n", stdout);
+
+    // the voices
+    HKEY k;
+    int n = 0;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, kFakeTokens, 0, KEY_READ, &k) != ERROR_SUCCESS) {
+        printf("PROBLEM: no voices were registered\n");
+        return 1;
+    }
+    for (DWORD i = 0;; i++) {
+        DWORD cap = 256, nparams = 0;
+        if (RegEnumKeyExW(k, i, name, &cap, NULL, NULL, NULL, NULL) != ERROR_SUCCESS) break;
+        wchar_t shown[300], lang[32], attr[900];
+        _snwprintf(path, 900, L"%ls\\%ls", kFakeTokens, name);
+        _snwprintf(attr, 900, L"%ls\\Attributes", path);
+        bool ok = reg_str(HKEY_CURRENT_USER, path, NULL, shown, 300) && shown[0];
+        ok = ok && reg_str(HKEY_CURRENT_USER, path, L"CLSID", value, 600) && _wcsicmp(value, clsid) == 0;
+        ok = ok && reg_str(HKEY_CURRENT_USER, path, L"409", value, 600) && wcscmp(value, shown) == 0;
+        ok = ok && reg_str(HKEY_CURRENT_USER, attr, L"Name", value, 600) && wcscmp(value, shown) == 0;
+        ok = ok && reg_str(HKEY_CURRENT_USER, attr, L"Language", lang, 32) && wcstoul(lang, NULL, 16) > 0;
+        ok = ok && reg_str(HKEY_CURRENT_USER, attr, L"Gender", value, 600) && value[0];
+        ok = ok && reg_str(HKEY_CURRENT_USER, attr, L"Age", value, 600) && value[0];
+        ok = ok && reg_str(HKEY_CURRENT_USER, attr, L"Vendor", value, 600) && value[0];
+        _snwprintf(attr, 900, L"%ls\\Params", path);
+        ok = ok && count_subkeys(HKEY_CURRENT_USER, attr, &nparams) == 0 && nparams >= 2;
+        if (!ok) {
+            fputs("PROBLEM: voice ", stdout); print_w(name); fputs(" is incomplete\n", stdout);
+            bad++;
+        }
+        if (n < 2) {
+            fputs("  ", stdout); print_w(name); fputs(": ", stdout); print_w(shown);
+            fputs(", language ", stdout); print_w(lang);
+            printf(", %lu values\n", (unsigned long)nparams);
+        }
+        n++;
+    }
+    RegCloseKey(k);
+    printf("%d voices registered, %d problems\n", n, bad);
+    if (n == 0) bad++;
+
+    // the class for this user, so that SAPI can load the engine for "speak -fake"
+    _snwprintf(path, 900, L"Software\\Classes\\CLSID\\%ls\\InprocServer32", clsid);
+    if (RegCreateKeyExW(HKEY_CURRENT_USER, path, 0, NULL, 0, KEY_WRITE, NULL, &k, NULL) == ERROR_SUCCESS) {
+        set_sz(k, NULL, dll);
+        set_sz(k, L"ThreadingModel", L"Both");
+        RegCloseKey(k);
+    }
+    return bad ? 1 : 0;
+}
+
+static int cmd_regtest_clean(int argc, wchar_t **argv)
+{
+    if (argc < 3) return 2;
+    wchar_t dll[MAX_PATH], clsid[64] = L"", path[900];
+    int bad = 0;
+    if (!GetFullPathNameW(argv[2], MAX_PATH, dll, NULL)) return 1;
+    first_subkey(HKEY_CURRENT_USER, kFakeClasses, clsid, 64);
+    HRESULT hr = call_with_fake_hklm(dll, "DllUnregisterServer");
+    printf("DllUnregisterServer: 0x%08lx\n", (unsigned long)hr);
+    if (FAILED(hr)) bad++;
+    int left = count_subkeys(HKEY_CURRENT_USER, kFakeTokens, NULL);
+    if (left > 0) { printf("PROBLEM: %d voices are left\n", left); bad++; }
+    left = count_subkeys(HKEY_CURRENT_USER, kFakeClasses, NULL);
+    if (left > 0) { printf("PROBLEM: the class is left\n"); bad++; }
+    delete_tree(HKEY_CURRENT_USER, kFake);
+    RegDeleteKeyW(HKEY_CURRENT_USER, L"Software\\SapiProbe");     // only if empty
+    if (clsid[0]) {
+        _snwprintf(path, 900, L"Software\\Classes\\CLSID\\%ls", clsid);
+        delete_tree(HKEY_CURRENT_USER, path);
+    }
+    printf("unregistered and cleaned up, %d problems\n", bad);
+    return bad ? 1 : 0;
+}
+
 // ---- speak -----------------------------------------------------------------------------------------------
 
 static void write_wav(const wchar_t *path, const BYTE *data, LONG size, int hz)
@@ -335,6 +516,7 @@ static int cmd_speak(int argc, wchar_t **argv)
 {
     const wchar_t *vname = arg_after(argc, argv, L"-v"), *dev = arg_after(argc, argv, L"-t");
     const wchar_t *id = arg_after(argc, argv, L"-id"), *text = arg_after(argc, argv, L"-text");
+    const wchar_t *fake = arg_after(argc, argv, L"-fake");
     const wchar_t *file = arg_after(argc, argv, L"-file"), *wav = arg_after(argc, argv, L"-wav");
     const wchar_t *a;
     int hz = (a = arg_after(argc, argv, L"-hz")) ? _wtoi(a) : 22050;
@@ -347,12 +529,16 @@ static int cmd_speak(int argc, wchar_t **argv)
     wchar_t idbuf[600];
 
     if (file) text = read_utf8_file(file);
-    if (!text || (!vname && !dev && !id)) return 2;
+    if (!text || (!vname && !dev && !id && !fake)) return 2;
 
     ISpObjectToken *token = NULL;
     HRESULT hr = E_FAIL;
     if (dev) {
         _snwprintf(idbuf, 600, L"HKEY_CURRENT_USER\\%ls\\%ls", kDevTokens, dev);
+        id = idbuf;
+    }
+    if (fake) {
+        _snwprintf(idbuf, 600, L"HKEY_CURRENT_USER\\%ls\\%ls", kFakeTokens, fake);
         id = idbuf;
     }
     if (id) hr = token_from_id(id, &token);
@@ -465,6 +651,8 @@ int wmain(int argc, wchar_t **argv)
         else if (_wcsicmp(argv[1], L"speak") == 0) r = cmd_speak(argc, argv);
         else if (_wcsicmp(argv[1], L"devreg") == 0) r = cmd_devreg(argc, argv);
         else if (_wcsicmp(argv[1], L"devunreg") == 0) r = cmd_devunreg(argc, argv);
+        else if (_wcsicmp(argv[1], L"regtest") == 0) r = cmd_regtest(argc, argv);
+        else if (_wcsicmp(argv[1], L"regtest-clean") == 0) r = cmd_regtest_clean(argc, argv);
     }
     if (r == 2)
         puts("usage: sapi_probe list [part of a name]\n"
@@ -472,7 +660,9 @@ int wmain(int argc, wchar_t **argv)
              "                  (-text \"...\" | -file <UTF-8 file>) [-xml] [-rate n] [-volume n] [-hz n]\n"
              "                  [-wav <file>] [-events] [-repeat n] [-cancel ms] [-skip ms n]\n"
              "       sapi_probe devreg <class id> <engine dll> <test voice> <language id> [Key=number ...]\n"
-             "       sapi_probe devunreg <class id> <test voice>");
+             "       sapi_probe devunreg <class id> <test voice>\n"
+             "       sapi_probe regtest <engine dll>            then: speak -fake <voice token> ...\n"
+             "       sapi_probe regtest-clean <engine dll>");
     CoUninitialize();
     return r;
 }
