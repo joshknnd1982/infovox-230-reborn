@@ -43,6 +43,22 @@ The library API (`include/infovox230.h`) is a pull-based stream: create an engin
 `ivx_feed` UTF-8 text, `ivx_read` samples and events (marks, phonemes, done), with
 user dictionaries via `ivx_dict_add`.
 
+## Speech engines
+
+Three engines are built on the port. All use the streaming driver in `driver/`.
+
+- **Windows (SAPI 5)**: `sapi/`. 60 voices for every program that uses Windows'
+  speech interface, 32-bit and 64-bit, Windows XP to Windows 11, with a voice manager
+  and an installer. See [`sapi/README.md`](sapi/README.md).
+- **NVDA**: `nvda/`. An add-on for the NVDA screen reader, NVDA 2025.1 to 2026.3.
+  See [`nvda/README.md`](nvda/README.md).
+- **Android**: `android/`. A text-to-speech engine that Android can use as the
+  phone's voice. The source is complete; the APK is not built yet. See
+  [`android/README.md`](android/README.md).
+
+Installers and the add-on are on the repository's Releases page. Changes are listed
+in [`CHANGELOG.md`](CHANGELOG.md).
+
 ## Layout
 
 | Path               | Contents                                                              |
@@ -50,6 +66,11 @@ user dictionaries via `ivx_dict_add`.
 | `src/`             | The RULSYS port, one file per original source file                    |
 | `lib/`, `include/` | The `infovox230` library and its public header                        |
 | `cli/`             | `ivxsay`                                                              |
+| `driver/`          | The streaming driver the speech engines use                           |
+| `sapi/`            | SAPI 5 engine, voice manager and installer for Windows                |
+| `nvda/`            | Add-on for the NVDA screen reader                                     |
+| `android/`         | Android text-to-speech engine                                         |
+| `ivx22/`           | The `.ivx` language files of the v2.2 release                         |
 | `tests/`           | Differential tests against the real DLL, plus the library's own tests |
 | `tools/`           | Disassembly, `.ivx` decoding and Ghidra helpers                       |
 | `bin/`             | The original DLL and the `.ivx` language files                        |
