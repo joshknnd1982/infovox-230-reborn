@@ -5,8 +5,9 @@
 #   ANDROID_HOME=/path/to/android-sdk JAVA_HOME=/path/to/jdk sh android/build_apk.sh
 #
 # In the SDK (get them with sdkmanager, which asks you to accept Google's license):
-#   sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
-# Newer versions work too: the newest build-tools and NDK found are used.
+#   sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.3.13750724"
+# Built and tested with these versions and JDK 17. The newest build-tools and NDK found
+# in the SDK are used.
 #
 # JAVA_HOME      a JDK, version 17 or later
 # ABIS           default "arm64-v8a armeabi-v7a"; x86_64 and x86 can be added for emulators
@@ -48,7 +49,7 @@ esac
 TC=$NDK/toolchains/llvm/prebuilt/$host/bin
 [ -f "$PLATFORM/android.jar" ] || { echo "not found: $PLATFORM/android.jar (sdkmanager \"platforms;android-$TARGET_SDK\")"; exit 1; }
 [ -n "$BUILD_TOOLS" ] && [ -f "$BUILD_TOOLS/lib/d8.jar" ] || { echo "no build-tools in $ANDROID_HOME (sdkmanager \"build-tools;35.0.0\")"; exit 1; }
-[ -n "$NDK" ] && [ -d "$TC" ] || { echo "no NDK in $ANDROID_HOME (sdkmanager \"ndk;27.2.12479018\")"; exit 1; }
+[ -n "$NDK" ] && [ -d "$TC" ] || { echo "no NDK in $ANDROID_HOME (sdkmanager \"ndk;27.3.13750724\")"; exit 1; }
 echo "$APP_NAME $VERSION: SDK platform $TARGET_SDK, $(basename "$BUILD_TOOLS") build-tools, NDK $(basename "$NDK")"
 
 mkdir -p "$OUT/gen/res/values" "$OUT/gen/res/xml" "$OUT/classes" "$OUT/dex" "$OUT/apk"

@@ -15,10 +15,11 @@ without a store.
 
 ## State
 
-The source is complete. It is tested on a desktop computer, and the engine, compiled
-as for Android, is tested on emulated 64-bit and 32-bit ARM processors (see Test).
-**The APK has not been built and nothing has run on a phone yet.** Building needs the
-Android SDK, and its license has to be accepted by the owner first.
+The APK is built: `infovox-230-reborn-1.0.0.apk` in the 1.0.0 test release on GitHub. One file for
+64-bit ARM (arm64-v8a) and 32-bit ARM (armeabi-v7a) phones, Android 5.0 and later.
+The app is tested on a desktop computer, and the engine code that is in the APK on
+emulated 64-bit and 32-bit ARM processors (see Test). **Nothing has run on a phone
+yet.**
 
 ## Files
 
@@ -45,7 +46,7 @@ Keynote Gold repository (`keynote-gold-c89`). Edit the shared files here.
 Needs a JDK (17 or later) and the Android SDK with a platform, build-tools and the NDK:
 
 ```
-sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.3.13750724"
 ```
 
 ```
@@ -55,6 +56,8 @@ ANDROID_HOME=/path/to/android-sdk JAVA_HOME=/path/to/jdk sh android/build_apk.sh
 The result is `build/android/infovox-230-reborn-<version>.apk`. The script signs it
 with the key named by `KEYSTORE` (default: the Android debug key, made on first use).
 Keep that key file: an update must be signed with the same key as the installed app.
+The released APK is signed with a test key that the owner keeps; it is not in the
+repository. Built with JDK 17, platform 35, build-tools 35.0.0 and NDK 27.3.13750724.
 
 The engine is compiled with `-fsigned-char` (plain `char` is unsigned on ARM),
 `-ffp-contract=off` (no fused multiply-add) and `-fno-strict-aliasing`, so that it
@@ -80,21 +83,31 @@ With `ANDROID_JAR` set to an `android.jar`, the whole app is also compiled again
 Android's real classes.
 
 ```
-ZIG=/path/to/zig sh android/test/arm_check.sh
+ZIG=/path/to/zig ANDROID_HOME=/path/to/android-sdk sh android/test/arm_check.sh
 ```
 
-This shows that the engine computes the same on ARM as on a PC. It compiles the engine
-and the driver with the flags of `build_apk.sh`, as Linux programs for 64-bit ARM and
-for 32-bit ARM, and runs them on an emulated processor. It needs the Zig compiler
-(which, like Android's, is clang) and Python with the `unicorn` package
-(`pip install unicorn`); `armrun.py` plays the part of Linux for the program. 120
-utterances are spoken: every language with every speaker and with several speeds,
+This shows that the engine computes the same on ARM as on a PC. It makes test programs
+for 64-bit ARM and for 32-bit ARM in two ways and runs them on an emulated processor
+(Python with the `unicorn` package, `pip install unicorn`; `armrun.py` plays the part
+of Linux for the program):
+
+- With the Zig compiler (which, like Android's, is clang), from the engine's sources,
+  with the flags of `build_apk.sh`, as Linux programs.
+- From the object files that `build_apk.sh` left when it made the APK, linked with
+  Android's own C library by the NDK. This is the very code that is in the APK.
+
+A way whose tool is missing is left out. 120 utterances are spoken: every language with every speaker and with several speeds,
 pitches, reading modes and pause limits, with both versions of the language files.
-Last run: on both kinds of ARM, all 120 have the same number of samples and the same
-checksum as on the PC.
+Last run: in all four programs, all 120 have the same number of samples and the same
+checksum as on the PC. It takes about 6 minutes.
+
+The released APK was also looked at with the SDK's tools: its manifest, its signature
+(schemes 1, 2 and 3), its zip alignment, and its two libraries (aligned for 16 KB
+memory pages, nothing exported but `JNI_OnLoad`).
 
 What these cannot show: that the APK installs, that Android lists the engine, how it
-sounds on a phone's speaker and how fast a phone is. Those need a phone.
+sounds on a phone's speaker and how fast a phone is. The native layer
+(`jni/tts_jni.c`) has run on the PC only. Those need a phone.
 
 ## How it answers fast
 

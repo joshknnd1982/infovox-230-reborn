@@ -1,6 +1,17 @@
 # Changelog
 
-## Unreleased
+## 1.0.0 Android APK, 2026-12-14 (added to the 1.0.0 test release)
+
+### Added
+
+- `infovox-230-reborn-1.0.0.apk`: the Android text-to-speech engine as one APK for
+  64-bit ARM (arm64-v8a) and 32-bit ARM (armeabi-v7a), Android 5.0 and later. Built
+  from commit 66deda8 with JDK 17, SDK platform 35, build-tools 35.0.0 and NDK
+  27.3.13750724. Signed with a test key.
+- `android/test/arm_check.sh`: runs the engine on emulated 64-bit and 32-bit ARM
+  processors and compares its sound with the PC's. It tests the engine built from
+  the sources with the APK's compiler flags, and the very object files that are in
+  the APK, linked with Android's own C library.
 
 ### Fixed
 
@@ -9,20 +20,23 @@
   for ARM reordered those reads and writes. It is now compiled with
   `-fno-strict-aliasing`, for Android and, to be safe, on Windows too (`Makefile`).
   The released Windows programs are not affected: their tests against the original
-  DLL pass with and without the option.
-
-### Added
-
-- `android/test/arm_check.sh`: runs the engine, compiled as for Android, on emulated
-  64-bit and 32-bit ARM processors and compares its sound with the PC's.
+  DLL pass with and without the option. The APK was built after this fix.
 
 ### Tested
 
-- Emulated ARM, 64-bit and 32-bit: 120 utterances in all 12 languages, each the same
-  as on the PC to the sample.
+- Emulated ARM, 64-bit and 32-bit, built from the sources and from the APK's object
+  files: 120 utterances in all 12 languages, each the same as on the PC to the
+  sample, in all four programs.
+- The APK with the SDK's tools: manifest, signature (schemes 1, 2 and 3), zip
+  alignment, both libraries aligned for 16 KB memory pages.
 - After the change of the compiler option: the tests against the original DLL
-  (184936 checks), the library test (1071349 checks) and the driver test (1070
-  checks, 32-bit and 64-bit): 0 failures.
+  (184936 checks), the library test (1071349 checks), the driver test (1070
+  checks, 32-bit and 64-bit) and the Android desktop test (351 checks): 0 failures.
+
+### Not tested
+
+- The APK has not run on a phone. Not shown: that it installs, that Android lists
+  the engine, how it sounds and how fast it is there.
 
 ## 1.0.0, 2026-12-14 (test release)
 

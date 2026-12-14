@@ -53,7 +53,7 @@ Three engines are built on the port. All use the streaming driver in `driver/`.
 - **NVDA**: `nvda/`. An add-on for the NVDA screen reader, NVDA 2025.1 to 2026.3.
   See [`nvda/README.md`](nvda/README.md).
 - **Android**: `android/`. A text-to-speech engine that Android can use as the
-  phone's voice. The source is complete; the APK is not built yet. See
+  phone's voice. The APK is in the test release; it has not run on a phone yet. See
   [`android/README.md`](android/README.md).
 
 Installers and the add-on are on the repository's Releases page. Changes are listed

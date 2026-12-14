@@ -5,13 +5,17 @@
 
 The processor is emulated by Unicorn (pip install unicorn). This script plays the
 part of Linux, as far as a program needs it that reads files and prints: memory,
-open (to read), read, seek, close, write, exit. What the program prints goes to
-standard output; the exit status is the program's (250 and up: this script's).
+open (to read), read, seek, close, write, exit, and the questions that the C
+libraries musl and Bionic (Android's) ask when a program starts. What the program
+prints goes to standard output; the exit status is the program's (250 and up: this
+script's; 134: the program stopped itself).
 
 Used by android/test/arm_check.sh to try the speech engines on ARM without a phone.
 With ARMRUN_TRACE=1 every system call is listed on standard error. The same file is
 in both engines' repositories; edit it in infovox-230-reborn.
 """
+import ctypes
+import mmap
 import os
 import struct
 import sys
@@ -22,6 +26,8 @@ from unicorn import arm_const as A32
 
 PAGE = 4096
 ARENA = 768 << 20  # for the program's memory requests
+CHUNK = 1 << 20  # reserved address space is mapped in pieces of this size
+TAGS = (1 << 56, 2 << 56)  # see Linux.map_heap
 TRACE = bool(os.environ.get("ARMRUN_TRACE"))
 ENOENT, EBADF, ENOMEM, EINVAL, ENOTTY, ENOSYS = 2, 9, 12, 22, 25, 38
 
@@ -75,9 +81,18 @@ class Linux:
         # script keeps the list of its free pages. So the emulator's memory map never
         # changes while the program runs.
         self.arena = 0x7000000000 if self.is64 else 0x60000000
-        self.map(self.arena, ARENA)
+        self.host = []  # the memory behind map_heap
+        self.map_heap(self.arena, ARENA)
         self.free = [(0, ARENA // PAGE)]  # runs of free pages: (first page, pages), in order
         self.used_top = 0  # pages below this were handed out before and may hold old data
+        # Address space that the program only reserves (asks for with no access) is not
+        # mapped until the program makes a part of it usable: Android's allocator
+        # reserves gigabytes this way.
+        # (All addresses stay below 2**40: the emulated processor has no more.)
+        self.reserve = self.reserve_at = 0x8000000000 if self.is64 else 0x90000000
+        self.reserve_end = 0x10000000000 if self.is64 else 0xB0000000
+        self.backed = set()  # numbers of the mapped pieces of the reserved space
+        self.clock = 0
 
         # the stack: arguments and what the C library asks the system about
         size = 8 << 20
@@ -113,6 +128,19 @@ class Linux:
 
     def map(self, address, size):
         self.uc.mem_map(address, size, UC_PROT_ALL)
+
+    def map_heap(self, address, size):
+        """Map memory the program can ask for. On 64-bit ARM, Linux ignores the top byte
+        of an address, and Android's allocator relies on that: it reaches its own notes
+        through addresses with a 1 or a 2 in the top byte. The emulated processor does
+        not ignore that byte, so the same memory is mapped at those addresses too."""
+        memory = mmap.mmap(-1, size)
+        self.host.append(memory)
+        pointer = ctypes.addressof(ctypes.c_char.from_buffer(memory))
+        self.uc.mem_map_ptr(address, size, UC_PROT_ALL, pointer)
+        if self.is64:
+            for tag in TAGS:
+                self.uc.mem_map_ptr(tag | address, size, UC_PROT_ALL, pointer)
 
     # ---- helpers ------------------------------------------------------------------------------
 
@@ -177,6 +205,26 @@ class Linux:
     def sys_none(self, *_):  # asked for by the C library's start, which copes without
         return -ENOSYS
 
+    def sys_noent(self, *_):
+        return -ENOENT
+
+    def sys_id(self, *_):  # process, thread, user and group number
+        return 1000
+
+    def sys_getrandom(self, buffer, count, *_):  # the same numbers every time
+        self.uc.mem_write(buffer, bytes((i * 37 + 11) & 0xFF for i in range(count)))
+        return count
+
+    def sys_prctl(self, option, *_):
+        # 55, 56: tagged addresses. Refused, as by an old kernel: the emulated processor
+        # does not ignore the top byte of an address, so Android's allocator must not
+        # tag its pointers here (on a phone with Android 11 or later it does).
+        return -EINVAL if option in (55, 56) else 0
+
+    def sys_kill(self, *_):  # the program stops itself (abort)
+        self.status = 134
+        self.uc.emu_stop()
+
     def sys_set_tid_address(self, *_):
         return 1000
 
@@ -195,9 +243,42 @@ class Linux:
             self.brk = address
         return self.brk  # a smaller address: the memory is kept
 
-    def sys_mmap(self, _address, length, _prot, flags, _fd, _offset):
+    def reserved(self, address):
+        return self.reserve <= address < self.reserve_end
+
+    def back(self, address, length):
+        """Map what is not mapped yet of a part of the reserved space."""
+        for piece in range(address // CHUNK, (address + length - 1) // CHUNK + 1):
+            if piece not in self.backed:
+                self.map_heap(piece * CHUNK, CHUNK)
+                self.backed.add(piece)
+
+    def clear(self, address, length):
+        """Zero a range of memory, as far as it is mapped."""
+        if not self.reserved(address):
+            if self.arena <= address and address + length <= self.arena + ARENA:
+                self.uc.mem_write(address, bytes(length))
+            return
+        for piece in range(address // CHUNK, (address + length - 1) // CHUNK + 1):
+            if piece in self.backed:
+                lo = max(address, piece * CHUNK)
+                hi = min(address + length, (piece + 1) * CHUNK)
+                self.uc.mem_write(lo, bytes(hi - lo))
+
+    def sys_mmap(self, address, length, prot, flags, _fd, _offset):
         if not flags & 0x20 or length == 0:  # only memory, no files
             return -EINVAL
+        if flags & 0x10:  # at this address: fresh memory over what the program has
+            if self.reserved(address) and prot:
+                self.back(address, up(length))
+            self.clear(address, up(length))
+            return address
+        if prot == 0:  # reserved only
+            at = self.reserve_at
+            if at + up(length) > self.reserve_end:
+                return -ENOMEM
+            self.reserve_at = at + up(length) + PAGE
+            return at
         pages = up(length) // PAGE
         for i, (first, count) in enumerate(self.free):
             if count >= pages:
@@ -212,7 +293,29 @@ class Linux:
                 return self.arena + first * PAGE
         return -ENOMEM
 
+    def sys_mprotect(self, address, length, prot, *_):
+        if self.reserved(address) and prot:
+            self.back(address, up(length))
+        return 0
+
+    def sys_madvise(self, address, length, advice, *_):
+        if advice == 4:  # "not needed": the pages read as zero afterwards
+            self.clear(address, up(length))
+        return 0
+
+    def sys_clock_gettime(self, _clock, address, *_):
+        self.clock += 1000000  # every question is a millisecond later
+        self.uc.mem_write(address, struct.pack("<qq" if self.is64 else "<ii", *divmod(self.clock, 1000000000)))
+        return 0
+
+    def sys_clock_gettime64(self, _clock, address, *_):
+        self.clock += 1000000
+        self.uc.mem_write(address, struct.pack("<qq", *divmod(self.clock, 1000000000)))
+        return 0
+
     def sys_munmap(self, address, length, *_):
+        if self.reserved(address):
+            return 0  # stays as it is; the address is not handed out again
         first = (address - self.arena) // PAGE
         pages = up(length) // PAGE
         if address & (PAGE - 1) or first < 0 or first + pages > ARENA // PAGE:
@@ -321,17 +424,24 @@ class Linux:
         return self.status
 
 
+# The second line of each table is what Android's C library asks at its start.
 CALLS64 = {
     29: "ioctl", 56: "openat", 57: "close", 62: "lseek", 63: "read", 64: "write", 65: "readv", 66: "writev",
     79: "fstat", 80: "fstat", 93: "exit", 94: "exit", 96: "set_tid_address", 123: "none", 134: "zero", 135: "zero",
-    214: "brk", 215: "munmap", 216: "mremap", 222: "mmap", 226: "zero", 233: "zero",
+    214: "brk", 215: "munmap", 216: "mremap", 222: "mmap", 226: "mprotect", 233: "madvise",
+    25: "zero", 113: "clock_gettime", 48: "noent", 92: "zero", 98: "zero", 120: "zero", 129: "kill", 131: "kill", 132: "zero", 167: "prctl",
+    172: "id", 173: "id", 174: "id", 175: "id", 176: "id", 177: "id", 178: "id", 198: "none", 240: "kill",
+    278: "getrandom",
 }
 CALLS32 = {
     1: "exit", 3: "read", 4: "write", 5: "open", 6: "close", 19: "lseek", 45: "brk", 54: "ioctl", 91: "munmap",
-    125: "zero", 140: "llseek", 145: "readv", 146: "writev", 163: "mremap", 174: "zero", 175: "zero",
-    192: "mmap", 197: "fstat", 220: "zero", 242: "none", 248: "exit", 256: "set_tid_address", 322: "openat",
+    125: "mprotect", 140: "llseek", 145: "readv", 146: "writev", 163: "mremap", 174: "zero", 175: "zero",
+    192: "mmap", 197: "fstat", 220: "madvise", 242: "none", 248: "exit", 256: "set_tid_address", 322: "openat",
     327: "fstat",
     0xF0005: "set_tls",
+    20: "id", 37: "kill", 64: "id", 136: "zero", 157: "zero", 172: "prctl", 186: "zero", 199: "id", 200: "id", 201: "id",
+    202: "id", 221: "zero", 224: "id", 238: "kill", 240: "zero", 268: "kill", 281: "none", 334: "noent",
+    263: "clock_gettime", 363: "kill", 384: "getrandom", 403: "clock_gettime64",
 }
 
 if __name__ == "__main__":
