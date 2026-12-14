@@ -505,6 +505,20 @@ static int say3(const char *path, int limit, Cap *c)
     return ok;
 }
 
+/* two sentences with a silence of 500 ms asked for between them, on a fresh engine */
+static int say_gap(const char *path, int limit, Cap *c)
+{
+    void *h = open_raw(path);
+    int ok;
+
+    cap_reset(c);
+    ok = ivd_config(h, IVD_CFG_MAX_PAUSE_MS, limit) == 0 && ivd_begin(h, on_audio, c) == 0 &&
+         ivd_text(h, "Hello there. ", -1) == 0 && ivd_mark(h, 1) == 0 && ivd_silence(h, 500) == 0 &&
+         ivd_mark(h, 2) == 0 && ivd_text(h, "I am fine.", -1) == 0 && ivd_end(h) == 0;
+    ivd_close(h);
+    return ok;
+}
+
 /* the limit on the pauses inside the speech */
 static void test_pause_limit(const char *dir)
 {
@@ -537,6 +551,20 @@ static void test_pause_limit(const char *dir)
     h = open_raw(path);
     CHECK(ivd_config(h, IVD_CFG_MAX_PAUSE_MS, -2) != 0, "pause limit: -2 accepted");
     ivd_close(h);
+
+    /* a silence that was asked for comes on top of the engine's own pause, and the limit
+     * holds for the engine's part: 200 ms + 500 ms instead of about 900 ms + 500 ms */
+    CHECK(say_gap(path, -1, &a), "pause limit: silence, reference");
+    pauses(&a, &la, &na);
+    CHECK(say_gap(path, 200, &b), "pause limit: silence, limited");
+    pauses(&b, &lb, &nb);
+    k = 700 * 22050 / 1000;
+    CHECK(la > k + limit, "pause limit: own pause and silence are %d samples", la);
+    CHECK(lb >= k && lb <= k + 441, "pause limit: pause with a silence of 500 ms is %d samples, wanted %d", lb, k);
+    CHECK(nb == na, "pause limit: sound was lost around a silence (%d of %d samples)", nb, na);
+    CHECK(a.nmarks == 2 && b.nmarks == 2 && b.mark[0] == 1 && b.mark[1] == 2 && b.markat[1] - b.markat[0] >= 500 * 22050 / 1000,
+          "pause limit: marks around a silence (%d marks)", b.nmarks);
+    printf("  pause limit 200 ms with a silence of 500 ms: %d ms instead of %d ms\n", lb * 1000 / 22050, la * 1000 / 22050);
     free(a.s);
     free(b.s);
     free(c.s);

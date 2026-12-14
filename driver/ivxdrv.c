@@ -20,6 +20,7 @@ typedef struct {
     IvdCallback cb;
     void *user;
     volatile int stop;
+    int pause_kept;             /* engine silence already kept in the pause in progress */
     volatile int volume;
     int cfg[IVD_NCFG];
     int active;                 /* between ivd_begin and ivd_end */
@@ -436,6 +437,18 @@ static void flush_held(Ivd *d, int keep)
     d->nhm = 0;
 }
 
+/* how much of the held silence may stay: all of it, or what the pause limit leaves
+ * after the engine silence already kept in this pause (before a silence asked for) */
+static int pause_room(const Ivd *d)
+{
+    long long lim;
+
+    if (!d->started || d->cfg[IVD_CFG_MAX_PAUSE_MS] < 0)
+        return d->nheld;
+    lim = (long long)d->cfg[IVD_CFG_MAX_PAUSE_MS] * d->cfg[IVD_CFG_SAMPLE_RATE] / 1000 - d->pause_kept;
+    return lim < 0 ? 0 : lim < d->nheld ? (int)lim : d->nheld;
+}
+
 static void audio(Ivd *d, const short *s, int n)
 {
     int last;
@@ -458,10 +471,8 @@ static void audio(Ivd *d, const short *s, int n)
         return;
     }
     /* the held silence was inside the speech: all of it, or what the pause limit allows */
-    if (d->started && d->cfg[IVD_CFG_MAX_PAUSE_MS] >= 0)
-        flush_held(d, (int)((long long)d->cfg[IVD_CFG_MAX_PAUSE_MS] * d->cfg[IVD_CFG_SAMPLE_RATE] / 1000));
-    else
-        flush_held(d, d->nheld);
+    flush_held(d, pause_room(d));
+    d->pause_kept = 0;
     d->started = 1;
     emit(d, s, last + 1);
     if (last + 1 < n)
@@ -471,8 +482,12 @@ static void audio(Ivd *d, const short *s, int n)
 static void mark(Ivd *d, unsigned int id)
 {
     if (id & MARK_SILENCE) {
-        /* an explicit silence is part of the utterance: what was held stays too */
-        flush_held(d, d->nheld);
+        /* an explicit silence is part of the utterance. The engine's own silence around
+         * it is a pause inside the speech: it stays too, up to the pause limit in all */
+        int keep = pause_room(d);
+
+        d->pause_kept += keep;
+        flush_held(d, keep);
         emit_zeros(d, (int)((long long)(id & 0xffff) * d->cfg[IVD_CFG_SAMPLE_RATE] / 1000));
     } else if (d->nheld > 0 || d->nhm > 0) {
         hold_mark(d, (int)id);
@@ -540,6 +555,7 @@ int ivd_begin(void *h, IvdCallback cb, void *user)
     d->cb = cb;
     d->user = user;
     d->stop = 0;
+    d->pause_kept = 0;
     d->active = 1;
     d->started = 0;
     d->lead_skipped = 0;
