@@ -1,5 +1,6 @@
 # build outputs (make) and release builds (make dist)
 /build/
+/build64/
 /dist/
 
 # regenerable analysis outputs (see AGENTS.md "Tools")

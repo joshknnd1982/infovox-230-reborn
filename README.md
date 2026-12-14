@@ -14,6 +14,9 @@ The port is bit-exact against the original DLL, from text to audio samples, in a
 ## Build
 
 Requires 32-bit gcc (MinGW on Windows; `gcc-multilib` and `libasound2-dev:i386` on Linux).
+The reference build is 32-bit, like the DLL. A 64-bit build works too and speaks
+identically: `make ARCH=64` (output in `build64/`), and `make ARCH=64 test` compares it
+with the 32-bit build byte for byte over every language file.
 
 ```bash
 make          # build/infovox230.dll + build/ivxsay.exe  (build/linux/... on Linux)

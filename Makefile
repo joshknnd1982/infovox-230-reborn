@@ -3,9 +3,20 @@
 #   export PATH=/c/winlibs/mingw32/bin:$PATH ; make test
 # Linux (gcc-multilib): make test builds build/linux/ and runs the library tests.
 # SSE2 double math matches the DLL's x87 tables (MSVC runs x87 at 53-bit precision).
+#
+# 64-bit: make ARCH=64 builds the library, ivxsay and api_test in build64/ (Windows: the
+# 64-bit winlibs gcc, C:\winlibs\mingw64\bin, on PATH). The tests against the DLL are
+# 32-bit only; "make ARCH=64 test" runs api_test and compares the 64-bit ivxsay with the
+# 32-bit one byte for byte (tools/check_ivx64.py; build the 32-bit side first).
 
 CC      = gcc
-CFLAGS  = -std=c11 -O2 -Wall -Wextra -m32 -msse2 -mfpmath=sse -Isrc -Itools/ghidra
+ARCH   ?= 32
+ifeq ($(ARCH),64)
+BSUF    = 64
+else
+BSUF    =
+endif
+CFLAGS  = -std=c11 -O2 -Wall -Wextra -m$(ARCH) -msse2 -mfpmath=sse -Isrc -Itools/ghidra
 LDLIBS  = -lm
 
 SRC     = src/synth.c src/synth_data.c src/mem.c \
@@ -18,7 +29,7 @@ TESTS   = build/synth_cmp.exe build/cw_cmp.exe build/op_cmp.exe build/tp_cmp.exe
 
 # the infovox230 shared library (include/infovox230.h) and its clients
 ifeq ($(OS),Windows_NT)
-B       = build
+B       = build$(BSUF)
 EXE     = .exe
 LIB     = $(B)/infovox230.dll
 LIBLD   = -shared -static-libgcc -Wl,--out-implib,$(B)/libinfovox230.dll.a \
@@ -28,10 +39,10 @@ PIC     =
 RPATH   =
 AUDIO   = cli/audio_win.c
 AUDIOLIBS = -lwinmm
-PLAT    = win32
+PLAT    = win$(ARCH)
 PY      = python
 else
-B       = build/linux
+B       = build/linux$(BSUF)
 EXE     =
 LIB     = $(B)/libinfovox230.so
 LIBLD   = -shared -Wl,-soname,libinfovox230.so.0
@@ -43,14 +54,18 @@ PIC     = -fPIC
 RPATH   = -Wl,-rpath,'$$ORIGIN'
 AUDIO   = cli/audio_alsa.c
 AUDIOLIBS = -lasound
+ifeq ($(ARCH),64)
+PLAT    = linux-x86_64
+else
 PLAT    = linux-i386
+endif
 PY      = python3
 endif
 LIBOBJ    = $(patsubst src/%.c,$(B)/lib/%.o,$(SRC)) $(B)/lib/infovox230.o $(B)/lib/ivxdict.o
 LIBCFLAGS = $(CFLAGS) $(PIC) -fvisibility=hidden -DIVX_BUILD -Iinclude
-CLIFLAGS  = -std=gnu11 -O2 -Wall -Wextra -m32 -Iinclude
+CLIFLAGS  = -std=gnu11 -O2 -Wall -Wextra -m$(ARCH) -Iinclude
 
-ifeq ($(OS),Windows_NT)
+ifeq ($(OS)$(ARCH),Windows_NT32)
 all: $(TESTS) $(LIB) $(B)/api_test$(EXE) $(B)/ivxsay$(EXE)
 else
 all: $(LIB) $(B)/api_test$(EXE) $(B)/ivxsay$(EXE)
@@ -113,7 +128,18 @@ build/tp_cmp.exe: tests/tp_cmp.c tests/harness.c tests/harness.h $(patsubst src/
 build/tts_cmp.exe: tests/tts_cmp.c tests/harness.c tests/harness.h $(patsubst src/%.c,build/cov/%.o,$(SRC))
 	$(CC) $(CFLAGS) -Itests -DCW_COVERAGE $(filter %.c %.o,$^) -o $@ $(LDLIBS)
 
+ifeq ($(ARCH),64)
+# the layout asserts for this pointer size, the API test, then the 64-bit ivxsay against
+# the 32-bit one (which is verified against the DLL)
+test: all
+	$(CC) -std=c11 -m64 -Itools/ghidra -c tools/ghidra/ivx_types_check.c -o $(B)/ivx_types_check.o
+	$(B)/api_test$(EXE) bin
 ifeq ($(OS),Windows_NT)
+	$(PY) tools/check_ivx64.py build/ivxsay.exe $(B)/ivxsay.exe
+else
+	$(PY) tools/check_ivx64.py build/linux/ivxsay $(B)/ivxsay
+endif
+else ifeq ($(OS),Windows_NT)
 test: all editor-test
 	build/synth_cmp.exe bin/Ivx230nt.dll
 	build/cw_cmp.exe bin
@@ -162,8 +188,8 @@ endif
 
 clean:
 	rm -f build/*.o build/cov/*.o $(TESTS) $(B)/ivxsay$(EXE) $(B)/lib/*.o $(LIB) \
-	      $(B)/api_test$(EXE) build/libinfovox230.dll.a build/infovox230.def \
-	      build/linux/libinfovox230.so.0
+	      $(B)/api_test$(EXE) $(B)/libinfovox230.dll.a $(B)/infovox230.def \
+	      $(B)/libinfovox230.so.0 $(B)/ivx_types_check.o
 	rm -rf dist
 
 .PHONY: all test clean dist editor-test
