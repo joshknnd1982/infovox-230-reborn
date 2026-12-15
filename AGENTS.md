@@ -6,6 +6,12 @@ This project reverse-engineers the **Infovox 230** text-to-speech engine (`bin/I
 
 Read **`REFERENCE.md`** first. It has the paper summaries, every confirmed address and table, and a paper-vs-binary cross-reference with confidence tags.
 
+## The owner's notes: read these too
+
+- **`ONEDRIVE_NOT_SYNCED.md`**: the owner's folder `C:\Users\joshk\OneDrive\dev` is a local folder that is never synced to the cloud; OneDrive is disabled on his computers. GitHub is the only copy off the PC.
+- **`ANDROID_FIXED_BUGS.md`**: every bug already fixed in the Android voices (volume, missing languages and voices, freezing and hanging, lock screen, build and release). None may come back. This repository holds the master copy, like the shared Android code in `android/`: add each new Android fix there and copy the file to `echogppc-android`, `keynote-gold-c89` and `sbtalker-c89`.
+- **`NEXT_PROMPT.md`**: where the work stopped and what comes next.
+
 ## Repository layout
 
 | Path | Contents |
