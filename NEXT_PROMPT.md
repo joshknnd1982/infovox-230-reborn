@@ -1,132 +1,150 @@
-# NEXT_PROMPT: Infovox 230 Reborn and Keynote Gold speech engines
+# NEXT_PROMPT: Infovox 230 Reborn for Android
 
-Written: 2026-12-14 17:25 EST. The prompt "make every release a full release and
-easy to find" is finished for these two repositories.
+Written: 2026-12-14 21:58 EST. The prompt "a friend lost speech with his screen reader on Android
+13: audit the four Android engines, keep the volume high, add a debug log, fix the
+bugs, rebuild every APK, commit, push and release" is finished for all four:
+Infovox 230 Reborn 1.0.1 here, and Echo GPPC for Android 1.0.1, Keynote Gold 1.1.1, SBTalker 1.1.1 in their own repositories.
 
 ## Where we are
 
-Both are full releases now, not pre-releases, and each is its repository's
-"Latest" release:
+Infovox 230 Reborn 1.0.1 is a full release and the repository's Latest release:
+https://github.com/joshknnd1982/infovox-230-reborn/releases/tag/v1.0.1
 
-- Infovox 230 Reborn 1.0.0:
-  https://github.com/joshknnd1982/infovox-230-reborn/releases/tag/v1.0.0
-- Keynote Gold 1.1.0:
-  https://github.com/joshknnd1982/keynote-gold-c89/releases/tag/v1.1.0
-  (Keynote's older release 1.0.0, the NVDA add-on for NVDA 2023 and 2024, stays.)
+The new APK: `infovox-230-reborn-1.0.1.apk`, also as `infovox-230-reborn.apk`. Direct link that always gives the newest:
+https://github.com/joshknnd1982/infovox-230-reborn/releases/latest/download/infovox-230-reborn.apk
 
-Each release holds:
+Working copy on this PC: `C:\Users\joshk\OneDrive\dev\sapivoice\infovox-230-reborn`.
 
-- an installer for Windows 7 to 11 (32-bit and 64-bit SAPI 5 engine, with that
-  engine's own voice manager)
-- the same installer for Windows XP and Vista
-- an NVDA add-on (NVDA 2025.1 to 2026.3)
-- an Android APK (one file for 64-bit and 32-bit ARM, Android 5.0 and later)
-- the same four files under names without the version number, for example
-  `keynote-gold.apk` and `infovox-230-reborn.apk`
-- `SHA256SUMS.txt`, listing all eight files
-
-The README of each repository has a Download section with a direct link to each
-file of the newest release. Those links have the form
-`https://github.com/joshknnd1982/<repo>/releases/latest/download/<name without
-version>`, so they keep working only if every new release uploads the files under
-those names too.
-
-Working copies on this PC:
-
-- Keynote Gold: `C:\Users\joshk\OneDrive\dev\sapivoice\keynote-gold-c89` (a full
-  clone).
-- Infovox: `C:\Users\joshk\OneDrive\dev\sapivoice\ref\infovox-ref` (a shallow clone
-  that checks out only the top-level files and `android/`). For a build, clone the
-  whole repository.
+This repository's own notes: the Windows installers and the NVDA add-on did not
+change; the release re-uploads the files of the last release under both names. The
+Android code here is the master copy of the shared code of Infovox, Keynote Gold and
+SBTalker: edit it here and copy it to the other two. The rest: `DesktopTest.java` is shared by Infovox and Keynote only;
+SBTalker has its own. `android/AUDIT.md` is the audit of this prompt.
 
 ## What this prompt did
 
-- The owner said on 2026-12-14: "I want everything to be a full release. ... I'll
-  fix bugs later." So the 1.0.0 (Infovox) and 1.1.0 (Keynote) test releases became
-  full releases, with titles that no longer say "test release". The files did not
-  change.
-- The version-free copies were added to each release and `SHA256SUMS.txt` was
-  replaced by one that lists them too.
-- The release notes start with "a full release" and a Download list with the
-  direct link of each file. The rest of the notes is unchanged.
-- Each README got a Download section (direct links, what each file is for, the
-  changelog, all releases) and links to the owner's other speech engines.
-- Keynote: `.github/README.md`, an old short README, was removed. GitHub showed it on
-  the repository's front page instead of the full `README.md`.
-- `CHANGELOG.md` of each: a new top section for the full release; the old headings
-  say "release" instead of "test release".
-- Each repository's website field on GitHub now points at its newest release, and
-  each got topics (text-to-speech, nvda, sapi5, android, accessibility and others) so
-  that people searching GitHub find it.
-- The same prompt made Echo GPPC for Android 1.0.0 a full release and gave Echo GPPC
-  for Windows a Download section (their own `NEXT_PROMPT.md` files say more).
+The friend's phone could not be examined, and the last version kept no log, so the
+exact cause of the silence is not known. At the default settings every engine is
+loud. The audit (`android/AUDIT.md`) found faults that can leave a screen reader silent, and
+fixed them in all four engines:
+
+1. The volume can no longer be set to silence: at least 50 (Echo: Textalker volume
+   at least 10, Loudness at least 50; SBTalker also engine volume steps 3 to 9). A
+   lower stored value is held at the lowest. The volume is set when the engine loads.
+2. A request in a language the engine lacks is spoken, not refused (it was refused
+   with no answer to Android in Infovox, Keynote and SBTalker).
+3. Every request ends with sound or with an error the asking app is told about; a
+   fault in the Java code no longer ends the app.
+4. A watchdog stops a request that gives no sound for 10 seconds.
+5. Infovox, Keynote and SBTalker can now start on the lock screen after a restart
+   (direct-boot aware, settings in device-protected storage), as Echo already could.
+6. If the engine cannot load, the screen says so instead of crashing; Android's
+   voice check reports the voice as unusable.
+7. Android 15: the settings screen no longer goes under the status bar.
+8. A debug log (rule 0.15): on by default, two files of at most 256 KB, never the
+   spoken words, never sent by itself; "Send the debug log", "Save the debug log to
+   a file", "Clear the debug log" in the app. It starts with a report of the phone
+   (Android version, model, processor, every volume including accessibility, default
+   engine, screen reader, settings, the last reasons the app ended) and a silent
+   self-test of the engine; then one line per request. Mirrored to logcat, tag
+   SpeechEngine.
+
+Versions: Echo 1.0.1 (code 3), Infovox 1.0.1 (code 2), Keynote 1.1.1 (code 3),
+SBTalker 1.1.1 (code 2). All signed with `C:\Users\joshk\tools\keys\android-test.keystore`
+(certificate SHA-256 6d85d2cd...a36b07c, the same as every earlier release), so they
+install over the old versions as updates.
 
 ## What was run, and what it showed
 
-- The eight published files of the two releases were downloaded again before the
-  change and checked against the old `SHA256SUMS.txt`: all match.
-- Both APKs, with the SDK's tools: versions 1.1.0 (Keynote) and 1.0.0 (Infovox),
-  Android 5.0 and later, libraries for arm64-v8a and armeabi-v7a, signed with the
-  owner's key (certificate SHA-256 6d85d2cd...a36b07c). So no APK was missing or
-  out of date; nothing was rebuilt.
-- Every direct link in the READMEs and the release notes was fetched after
-  publishing and gave the file with the right size.
+All on this PC (Windows, Git Bash, JDK 17, Zig as the C compiler):
+
+- Desktop tests of each app's real Java code with its engine, compiled also against
+  Android 15's own classes: Infovox 367 checks, Keynote 219, SBTalker 195, Echo 141;
+  0 failed. New tests: loudness at the defaults (peak at least half of full scale),
+  the volume floors, a stored volume of 0 still heard, the self-test, the watchdog
+  (fires once on a stuck request, never on one that gives sound or waits for
+  Android), the debug log (start and end lines, one line per request, no spoken
+  words, rotation at 256 KB, read, clear), an unknown language spoken.
+- Echo `sh build_all.sh`: everything passed (pc_compare 606 cases, desktop test,
+  apk_check, ARM check 184 lines in all four programs).
+- ARM check of Infovox: 120 test sentences the same as on the PC, to the sample, in
+  all four programs. Keynote: 66 sentences the same on 64-bit ARM from the sources;
+  its other three runs were still going when this was written (each takes about 20
+  minutes). SBTalker's run had not started yet. For all four engines the native
+  libraries and data files in the new APK are byte for byte those of the last
+  release, which passed the full ARM check then: only Java code changed.
+- Android API check: every call of an Android class, method or field newer than
+  Android 5.0 (API 21) in the compiled code of each app was listed against the SDK's
+  api-versions.xml; each one is behind a check of the Android version (API 23, 24,
+  26, 30). So nothing calls what an older Android lacks.
+- Each APK with the SDK's tools: signature schemes 1, 2 and 3 with the owner's key
+  (the same certificate as every earlier release), Android 5.0 to 15, libraries for
+  arm64-v8a and armeabi-v7a, zip and 16 KB alignment, the service marked
+  direct-boot aware, no permissions.
+- After publishing: every file of the four releases downloaded through its versioned
+  link and its `latest/download` link and compared with the checksums: all match.
+  `release_notes.py --verify-release` passes for Echo and SBTalker.
+
+SHA-256 of the new APKs:
+
+- `echogppc-1.0.1.apk` 8d091996bea8e25405126ffacd8550f1166529da3d005f8c1d785ad2dcde3040
+- `infovox-230-reborn-1.0.1.apk` b62b3f64ea78ae32a1b2025fb8a8ac6dd064371de8396cb0a2604314fdfbbf4f
+- `keynote-gold-1.1.1.apk` 18ece21f19ece5959cf37d91948b458269b3d466ea23c69ebce4bfb292fdcdf8
+- `sbtalker-1.1.1.apk` df26e67374df2b2ddcee09c6d7cc650b02580d5809ca534c40ddc05f33eb914d
 
 ## What was not run
 
-- Nothing was built or rebuilt; no test suite was run again.
-- The installers were never run (they need administrator rights), nothing ran on a
-  real Windows XP, the NVDA add-ons never ran inside NVDA, and nothing ran on a
-  phone. That is the same as before; the releases are full releases at the owner's
-  word, not because those tests were done.
+- Nothing ran on a phone or in an Android emulator (no phone; the emulator needs the
+  Windows Hypervisor Platform, which needs administrator rights and a restart).
+- The Windows installers and NVDA add-ons were not rebuilt or run; they did not
+  change.
 
 ## Decisions made
 
-- Full releases from now on for these engines (the owner's word above), with the
-  version-free copies in every release.
-- The test releases were turned into full releases in place, keeping their version
-  numbers (1.0.0 and 1.1.0 are already release numbers) and their files, instead of
-  making new versions with the same content.
-- The APK signing key is `C:\Users\joshk\tools\keys\android-test.keystore`. Never
-  delete it and never commit it: an update installs over an app on a phone only if
-  it is signed with the same key.
+- The volume floor is 50 percent (Echo: its own steps), not higher, so that a user
+  can still make the engine quieter than the other sounds; the phone's volume keys do
+  the rest.
+- The debug log is on by default (rule 0.15) and holds no spoken words, so that it
+  can be sent without showing what the user read.
+- The shared code was fixed once in the master copy (Infovox) and copied, so the
+  three engines stay the same; Echo got the same fixes in its own files.
 
 ## Needs the owner
 
-1. Testers for the Windows voices, the NVDA add-ons and the Android APKs. The
-   release notes and the README say what to try and where to report.
-2. A license file for `infovox-230-reborn`, if you want one.
-3. `C:\winlibs` is an empty folder left from earlier work. You can delete it.
+1. Ask the friend to install the new APK over the old one, make the engine the voice
+   again, and, if speech stops, open the engine's app, choose "Send the debug log" and
+   send it to you. Paste it into the next prompt.
+2. If his phone is silent and he cannot reach the settings: a sighted helper can set
+   Settings, Accessibility, Text-to-speech output, Preferred engine back to Google's
+   engine, or uninstall the engine's app.
 
 ## Next step
 
-Fix what testers report, then publish the next version as a full release with the
-version-free copies.
-Model: the strongest available. Effort: high for a fault report from a real
-device, medium for small fixes.
+Read the friend's debug log, find the cause, fix it, release the next version.
+Model: the strongest available. Effort: high (a report from a phone nobody here can
+touch).
 
 ## Prompt for the next session
 
-```
-Work on the speech engines Infovox 230 Reborn
-(https://github.com/joshknnd1982/infovox-230-reborn) and Keynote Gold
-(https://github.com/joshknnd1982/keynote-gold-c89). Clone each repository whole
-into C:\Users\joshk\OneDrive\dev\sapivoice if it is not there, and read its
-NEXT_PROMPT.md, CHANGELOG.md, README.md, sapi/README.md, nvda/README.md and
-android/README.md first.
+```text
+Work on the Android speech engines in C:\Users\joshk\OneDrive\dev\sapivoice:
+echogppc-android, infovox-230-reborn, keynote-gold-c89 and sbtalker-c89 (GitHub
+joshknnd1982/<name>). Read each one's NEXT_PROMPT.md, CHANGELOG.md and Android README
+first, and the rules in C:\Users\joshk\OneDrive\dev\AGENTS.md and its parts.
+Here is the debug log a tester sent from his phone (Settings of the engine's app,
+"Send the debug log"):
 
-Here is what the testers reported:
-(paste the reports here: which file, which Windows or NVDA or phone and
-Android version, what happened)
+(paste the log here, and say which engine and which phone)
 
-Find the cause of each fault and fix it. Install only the build tools the fix
-needs; JDK 17, the Android SDK (platform 35, build-tools 35.0.0, NDK
-27.3.13750724) and Zig are already in C:\Users\joshk\tools. Sign every APK with
-C:\Users\joshk\tools\keys\android-test.keystore and never delete or commit that
-file. Run the tests, add the changes to CHANGELOG.md, commit and push. Publish
-the new version as a full release (not a pre-release) with SHA256SUMS.txt, and
-upload every file twice: with the version in its name and without it (for
-example keynote-gold-1.1.1.apk and keynote-gold.apk), because the README's
-download links use the names without the version. Then check those links. I
-have no Android phone: do not ask me to try an APK.
+Find the cause of the fault and fix it in every engine it touches. The shared Java
+code of Infovox, Keynote and SBTalker is edited in infovox-230-reborn/android and
+copied to the other two; Echo has its own copy in package
+io.github.joshknnd1982.echogppc. Run each desktop test (android/test/run_desktop.sh,
+with Zig as the C compiler), the ARM checks, and Echo's sh build_all.sh. Sign every
+APK with C:\Users\joshk\tools\keys\android-test.keystore; never delete or commit
+it. Raise VERSION and VERSION_CODE in android/app.conf, add the change to
+CHANGELOG.md with "How to test", commit and push, and publish a full release (not a
+pre-release) with SHA256SUMS.txt and every file twice: with the version in its name
+and without it, re-uploading the unchanged files of the last release. Check the
+direct links afterwards. I have no Android phone: do not ask me to try an APK.
 ```
