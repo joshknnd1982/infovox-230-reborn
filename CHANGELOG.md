@@ -1,5 +1,61 @@
 # Changelog
 
+## 1.0.3 (2026-12-15, release)
+
+The Android app now speaks. A friend tried 1.0.2 on a Samsung Galaxy A15 with Android
+16 and heard nothing. The cause was found: in every Android version so far (1.0.0 to
+1.0.2) the language files were stored inside the APK under names that Android cannot
+find, so the engine had no language to speak with on any phone and any Android
+version. This version stores them under the right names, checks the names every time
+it is built, and has a build number of 4, so Android installs it as an update.
+
+What was run: the app's code with the engine in a desktop Java on this PC, reading the
+language files from the finished APK by the exact names a phone uses (379 checks, 0
+failed; the same test against the 1.0.2 APK fails in every language, which is the
+silence the friend heard), the whole app compiled against Android 15's own classes,
+the engine code of the APK on emulated 64-bit and 32-bit ARM processors (its native
+libraries are byte for byte those of 1.0.2, and the test ran again: all 120 test
+sentences in 12 languages the same as on the PC to the sample in all four test
+programs), and the checks of the finished APK
+(every file name, the signature with the same key as before, Android 5.0 and later,
+libraries for arm64-v8a and armeabi-v7a, version 1.0.3 and version code 4). Nothing
+ran on a phone or in an Android emulator.
+
+Only the Android app changed. The Windows installers and the NVDA add-on in this
+release are the 1.0.0 files, unchanged.
+
+### The Android voice speaks: its language files are found
+Inside the APK the 24 language files were named like `assets/ivx22\amrules.ivx`, with
+a Windows backslash. Android looks for `assets/ivx22/amrules.ivx`, so it found none
+of them, and every request ended with an error and no sound. The tests on the PC did
+not show it, because Windows treats both kinds of slash alike. Now the files have the
+names Android looks for, the build stops if any name is wrong, and the PC test reads
+the files from the APK the way a phone does. This was most likely also why a friend's
+Android 13 phone lost all speech, if Infovox was his voice.
+
+How to test: install the APK (it updates 1.0.2 and keeps your settings). Open the app
+"Infovox 230 Reborn" and choose "Speak a test sentence": you hear a sentence. Then in
+Android's text-to-speech settings choose Infovox 230 Reborn as the preferred engine
+and play the example; with TalkBack on, move around the screen. Try a second language
+too, for example German, in Android's language setting for the voice.
+
+Tell us: the phone, the Android version, and whether it spoke. If it is silent, open
+the app, go to "Debug log" at the end, choose "Send the debug log" and send it; it now
+names each language file that was loaded, or says which one could not be read and why.
+
+### Speech on the lock screen and right after a restart
+The voice was already allowed to run before the phone is unlocked for the first time
+after a restart (Android 7 and later), with its settings kept where they can be read
+then. Now the two small parts that answer Android's speech settings ("which voices are
+installed" and "the example sentence") may run then too. Because 1.0.0 to 1.0.2 could
+not find their language files, they spoke on the lock screen no more than anywhere
+else; 1.0.3 does.
+
+How to test: make Infovox 230 Reborn the preferred engine and turn TalkBack on.
+Restart the phone. On the lock screen, before you enter the PIN, TalkBack should
+speak with Infovox from the first words. Tell us if it speaks with another voice
+there, or not at all.
+
 ## 1.0.2 (2026-12-15, release)
 
 A second audit checked every Android bug fixed so far (the list is in

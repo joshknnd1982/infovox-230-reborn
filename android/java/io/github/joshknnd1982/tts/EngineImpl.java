@@ -126,13 +126,16 @@ public final class EngineImpl extends Engine {
 		if (have != null)
 			return have;
 		byte[] image = null;
-		String file = NativeEngine.language(language, 2) + ".ivx";
+		String file = NativeEngine.language(language, 2) + ".ivx", read = null;
 		// rules 1.12 if asked for and there, else rules 2.2
 		for (String folder : version == 1 ? new String[] {"ivx112/", "ivx22/"} : new String[] {"ivx22/"}) {
 			try {
 				image = files.read(folder + file);
+				read = folder + file;
 				break;
 			} catch (IOException e) {
+				// the line that would have shown why 1.0.0 to 1.0.2 were silent on phones
+				DebugLog.log("ERROR: the language file " + folder + file + " cannot be read: " + e);
 				image = null;
 			}
 		}
@@ -150,12 +153,17 @@ public final class EngineImpl extends Engine {
 			NativeEngine.close(old);
 		}
 		long h = NativeEngine.open();
-		if (h == 0)
+		if (h == 0) {
+			DebugLog.log("ERROR: no memory for an engine for " + read);
 			return 0;
-		if (NativeEngine.load(h, image) != 0) {
+		}
+		int r = NativeEngine.load(h, image);
+		if (r != 0) {
+			DebugLog.log("ERROR: the engine refused the language file " + read + " (" + image.length + " bytes): " + r);
 			NativeEngine.close(h);
 			return 0;
 		}
+		DebugLog.log("language " + read + " loaded, " + image.length + " bytes");
 		loaded.put(key, h);
 		return h;
 	}

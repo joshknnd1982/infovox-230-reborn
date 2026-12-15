@@ -23,8 +23,10 @@ Ready-made files for Windows, NVDA and Android are on the
 - [NVDA add-on](https://github.com/joshknnd1982/infovox-230-reborn/releases/latest/download/infovox230Reborn.nvda-addon), for NVDA 2025.1 and
   later. Open the file while NVDA runs.
 - [Android app (APK)](https://github.com/joshknnd1982/infovox-230-reborn/releases/latest/download/infovox-230-reborn.apk): a voice for the
-  whole phone, Android 5.0 and later, 64-bit and 32-bit ARM phones. It has not been
-  tried on a phone yet; please say what happens in an
+  whole phone, Android 5.0 and later, 64-bit and 32-bit ARM phones, also on the lock
+  screen after a restart. Versions before 1.0.3 were silent on every phone (their
+  language files could not be found); 1.0.3 fixes that but has not been tried on a
+  phone yet. Please say what happens in an
   [issue](https://github.com/joshknnd1982/infovox-230-reborn/issues).
 
 What changed in each version: [CHANGELOG.md](CHANGELOG.md).

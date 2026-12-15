@@ -15,11 +15,14 @@ without a store.
 
 ## State
 
-The APK is built: `infovox-230-reborn-1.0.2.apk` in the 1.0.2 release on GitHub. One file for
+The APK is built: `infovox-230-reborn-1.0.3.apk` in the 1.0.3 release on GitHub. One file for
 64-bit ARM (arm64-v8a) and 32-bit ARM (armeabi-v7a) phones, Android 5.0 and later.
-The app is tested on a desktop computer, and the engine code that is in the APK on
-emulated 64-bit and 32-bit ARM processors (see Test). **Nothing has run on a phone
-yet.**
+The app is tested on a desktop computer, reading its language files from the finished
+APK as a phone does, and the engine code that is in the APK on emulated 64-bit and
+32-bit ARM processors (see Test). **Nothing here has run on a phone.** A friend's
+Samsung Galaxy A15 (Android 16) ran 1.0.2 and stayed silent: 1.0.0 to 1.0.2 stored
+their language files under names Android cannot find (`ANDROID_FIXED_BUGS.md`, A6).
+1.0.3 fixes that.
 
 ## Files
 
@@ -77,10 +80,24 @@ that takes the audio follows the rules of Android's. It checks: all voices and h
 Android's locales map to them, speech in every language, word reports and their
 places in the audio, stop from another thread (the speaking call returns in under a
 millisecond on a PC), every setting, the dictionary, block sizes, rate and pitch of a
-request, and requests for languages the engine lacks. Last run: 351 checks, 0 failures.
+request, and requests for languages the engine lacks. Last run (1.0.3): 379 checks,
+0 failures.
 
 With `ANDROID_JAR` set to an `android.jar`, the whole app is also compiled against
 Android's real classes.
+
+With `APK` set to the finished APK, the language files are read from it, by their
+exact names, as Android reads them; without it they come from the folders `bin/` and
+`ivx22/`. Run it this way before every release: Windows takes `\` for `/` and ignores
+the case of names, a phone does not. Against the 1.0.2 APK every language fails with
+result -2, the silence of the phones.
+
+```
+APK=build/android/infovox-230-reborn-1.0.3.apk JAVA_HOME=/path/to/jdk sh android/test/run_desktop.sh
+```
+
+`build_apk.sh` also checks the names itself: the build stops if a name in the APK has
+a backslash or a language file is not there by the name the app opens.
 
 ```
 ZIG=/path/to/zig ANDROID_HOME=/path/to/android-sdk sh android/test/arm_check.sh
@@ -140,8 +157,12 @@ A screen reader that uses this engine must never be left without a voice:
   written to the debug log; it does not end the app.
 - A request that gives no sound for 10 seconds is stopped (a watchdog).
 - The service can start before the phone is unlocked after a restart (Android 7 and
-  later): its settings are in the storage that is readable then, so the lock screen
-  has speech.
+  later): it is marked direct-boot aware, its settings and debug log are in the
+  storage that is readable then, and its language files are in the APK, which is
+  readable then too. So the lock screen has speech from the start. The two answers
+  for Android's speech settings (`CheckVoiceData`, `GetSampleText`) are direct-boot
+  aware as well; the settings screen is not, as no app can be opened before the first
+  unlock.
 
 ## Debug log
 
@@ -175,9 +196,12 @@ For the person who tries the APK:
 4. If you use TalkBack: it now speaks with this voice. Move around, type, and read a
    long text. Interrupt it often.
 5. Back in the app, change Speaker, Rate and Pitch, and speak the test sentence again.
+6. With Infovox as the preferred engine and TalkBack on, restart the phone. On the
+   lock screen, before the PIN, TalkBack should speak with Infovox.
 
 Please report: the phone's make and model, the Android version, whether it installed,
-whether the test sentence spoke, whether TalkBack spoke with it, whether speech
+whether the test sentence spoke, whether TalkBack spoke with it (also on the lock
+screen after a restart), whether speech
 starts and stops at once or lags, any crash or silence, and which languages you tried.
 
 If speech stops, or the engine is silent, too quiet or wrong: open the app, go to

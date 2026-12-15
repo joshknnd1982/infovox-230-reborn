@@ -757,6 +757,48 @@ public class DesktopTest {
 		Build.VERSION.SDK_INT = sdk;
 	}
 
+	/**
+	 * Infovox: the log says which language file was loaded, and a language file that
+	 * cannot be read gives an error (so a screen reader can change to another engine)
+	 * and a log line that says why. Infovox 1.0.0 to 1.0.2 could not read their language
+	 * files on a phone (their names in the APK were wrong) and the log did not say so.
+	 */
+	static void testLanguageFiles(File logs) throws Exception {
+		if (!ivx)
+			return;
+		DebugLog.flush(3000);
+		String log = readFile(new File(logs, DebugLog.FILE));
+		check(log.contains("language ivx22/amrules.ivx loaded"), "the log says which language file was loaded");
+		Engine broken = new io.github.joshknnd1982.tts.EngineImpl(new Engine.Files() {
+			@Override
+			public byte[] read(String name) throws java.io.IOException {
+				throw new java.io.IOException("no asset " + name);
+			}
+		});
+		final int[] samples = {0};
+		int r = broken.speak("Hello.", Engine.byName(broken.voices(), "en-US"), 100, 100, false, new Engine.Prefs() {
+			@Override
+			public String get(String key, String def) {
+				return def;
+			}
+		}, new Engine.Output() {
+			@Override
+			public boolean audio(byte[] data, int length) {
+				samples[0] += length / 2;
+				return false;
+			}
+
+			@Override
+			public void range(int start, int end) {
+			}
+		});
+		broken.close();
+		check(r < 0 && samples[0] == 0, "a language file that cannot be read gives an error, not silence: result " + r);
+		DebugLog.flush(3000);
+		log = readFile(new File(logs, DebugLog.FILE));
+		check(log.contains("ERROR: the language file ivx22/amrules.ivx cannot be read"), "the log says which language file could not be read");
+	}
+
 	static String readFile(File f) throws Exception {
 		return f.isFile() ? new String(java.nio.file.Files.readAllBytes(f.toPath()), "UTF-8") : "";
 	}
@@ -803,10 +845,16 @@ public class DesktopTest {
 		long begun = System.currentTimeMillis();
 		File logs = new File(System.getProperty("java.io.tmpdir"), "tts-desktop-test-log-" + System.nanoTime());
 		DebugLog.open(logs);
+		// name=folder: an asset folder from disk; apk=file: every asset from that APK, by
+		// its exact name, as a phone reads it (run_desktop.sh with APK set)
 		for (String arg : args) {
 			String[] pair = arg.split("=", 2);
-			AssetManager.folders.put(pair[0], new File(pair[1]));
+			if (pair[0].equals("apk"))
+				AssetManager.useApk(new File(pair[1]));
+			else
+				AssetManager.folders.put(pair[0], new File(pair[1]));
 		}
+		System.out.println(AssetManager.fromApk() ? "the app's files: from the APK, by the names a phone uses" : "the app's files: from folders");
 		app = new Service();
 		engine = TtsService.engine(app);
 		ivx = engine.name().startsWith("Infovox");
@@ -815,6 +863,8 @@ public class DesktopTest {
 		testVoices();
 		System.out.println("testLanguages");
 		testLanguages();
+		System.out.println("testLanguageFiles");
+		testLanguageFiles(logs);
 		System.out.println("testRanges");
 		testRanges();
 		System.out.println("testStop");
