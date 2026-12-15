@@ -1,10 +1,12 @@
 /*
  * tts_jni.c - the Java side's door to a streaming speech driver.
  *
- * The same file serves both engines: compile with -DENGINE_IVX (driver/ivxdrv.h,
- * Infovox 230 Reborn) or -DENGINE_KG (driver/kgdrv.h, Keynote Gold). It implements
- * the native methods of io.github.joshknnd1982.tts.NativeEngine. The same file is in
- * both repositories; edit it in infovox-230-reborn.
+ * The same file serves three engines: compile with -DENGINE_IVX (driver/ivxdrv.h,
+ * Infovox 230 Reborn), -DENGINE_KG (driver/kgdrv.h, Keynote Gold) or -DENGINE_SBT
+ * (driver/sbtdrv.h, SBTalker). It implements the native methods of
+ * io.github.joshknnd1982.tts.NativeEngine. The same file is in the repositories
+ * infovox-230-reborn, keynote-gold-c89 and sbtalker-c89; edit it in
+ * infovox-230-reborn.
  *
  * A handle is one engine. Audio and marks reach Java through the Sink object given
  * to the call that makes the engine speak (text, mark, silence, end); they arrive on
@@ -23,8 +25,11 @@
 #elif defined(ENGINE_KG)
 #  include "kgdrv.h"
 #  define DRV(name) kgd_##name
+#elif defined(ENGINE_SBT)
+#  include "sbtdrv.h"
+#  define DRV(name) sbtd_##name
 #else
-#  error "define ENGINE_IVX or ENGINE_KG"
+#  error "define ENGINE_IVX, ENGINE_KG or ENGINE_SBT"
 #endif
 
 #define MAX_BLOCK_BYTES 16384   /* the drivers give at most 8192 samples at a time */
@@ -201,13 +206,15 @@ static jint JNICALL n_sample_rate(JNIEnv *env, jclass cls, jlong h)
     (void)env; (void)cls;
 #if defined(ENGINE_IVX)
     return h ? ivd_sample_rate(ctx(h)->drv) : 22050;
+#elif defined(ENGINE_SBT)
+    return sbtd_sample_rate(h ? ctx(h)->drv : NULL);
 #else
     (void)h;
     return kgd_sample_rate();
 #endif
 }
 
-/* ---- only one of the engines has these; the other answers 0 ---- */
+/* ---- only one of the engines has these; the others answer 0 ---- */
 
 /* Infovox: load a language from the bytes of an .ivx file */
 static jint JNICALL n_load(JNIEnv *env, jclass cls, jlong h, jbyteArray image)
@@ -305,7 +312,7 @@ static jstring JNICALL n_language(JNIEnv *env, jclass cls, jint lang, jint which
 }
 
 /* Keynote: a 0..100 scale to the engine's unit (0 speed, 1 pitch, 2 inflection,
-   3 unvoiced level). Infovox has no such scales: the value comes back as it is. */
+   3 unvoiced level). The others have no such scales: the value comes back as it is. */
 static jint JNICALL n_scale(JNIEnv *env, jclass cls, jint which, jint percent)
 {
     (void)env; (void)cls;

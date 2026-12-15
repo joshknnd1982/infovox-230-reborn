@@ -1,5 +1,50 @@
 # Changelog
 
+## 1.0.2 (2026-12-15, release)
+
+A second audit checked every Android bug fixed so far (the list is in
+`ANDROID_FIXED_BUGS.md`) in all four voices of this family: Echo GPPC, Infovox 230
+Reborn, Keynote Gold and SBTalker. One gap was left that could still keep a phone
+silent. It is fixed here and in the other three voices. This version also has a higher
+build number (version code 3), so Android installs it as an update.
+
+What was run: the app's code with the engine in a desktop Java on this PC (376 checks,
+0 failed, the whole app compiled against Android 15's own classes), the engine code of
+the APK on emulated 64-bit and 32-bit ARM processors (its native libraries are byte
+for byte those of 1.0.1, and the test ran again: all 120 test sentences in 12
+languages the same as on the PC to the sample in all four test programs), and the
+checks of the finished APK (signature with the same key as the last version, Android
+5.0 and later, libraries for arm64-v8a and armeabi-v7a, version 1.0.2 and version code
+3). Every Android call newer than Android 5.0 is still behind a check of the Android
+version. Nothing ran on a phone or in an Android emulator.
+
+Only the Android app changed. The Windows installers and the NVDA add-on in this
+release are the 1.0.0 files, unchanged.
+
+### A hung engine can no longer keep the phone silent
+Since 1.0.1 a watchdog stops a request that has given no sound for 10 seconds. But it
+could only ask the engine to stop. Had the engine's code been caught in a loop that
+never looks at its stop flag, the request would never have ended, and every later
+request would have waited behind it: the screen reader would have stayed silent until
+the phone restarted. Now, if the engine still has the request 5 seconds after the
+stop, the request ends with an error, so the screen reader knows and can go on; the
+debug log gets a line that starts with WATCHDOG; and the app ends itself. Android
+starts it again for the next request, so speech comes back by itself after about 15
+seconds. No such hang is known; this is a safety net.
+
+How to test: nothing to do on purpose. If speech ever stops and comes back after about
+15 seconds, send the debug log and look in it for "WATCHDOG: the engine still has the
+request".
+
+### A higher build number, so Android installs it as an update
+Infovox 230 Reborn 1.0.2 has version code 3 (1.0.1 had 2). Android installs it over
+1.0.1 as an update and keeps your settings.
+
+How to test: download the APK and open it with 1.0.1 installed. Android offers to
+update the app, not to install a new one, and says nothing about a different
+signature. Afterwards your settings are the same, and Settings, Apps, Infovox 230
+Reborn shows version 1.0.2.
+
 ## 1.0.1 (2026-12-14, release)
 
 A friend installed the engines on an Android 13 phone and lost all speech with his

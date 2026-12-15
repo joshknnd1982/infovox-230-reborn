@@ -3,11 +3,12 @@
  *
  * Speaks fixed texts with fixed settings through the driver and prints, for each,
  * the number of samples and a checksum of them. Run on a PC and on ARM, the lines
- * must be the same. The same file serves both engines: compile with -DENGINE_IVX
- * or -DENGINE_KG. Edit it in infovox-230-reborn.
+ * must be the same. The same file serves three engines: compile with -DENGINE_IVX,
+ * -DENGINE_KG or -DENGINE_SBT. The same file is in all three repositories; edit it
+ * in infovox-230-reborn.
  *
  *   arm_check [folder of the v2.2 language files] [folder of the v1.12 files]
- *   (Keynote Gold takes no arguments)
+ *   (Keynote Gold and SBTalker take no arguments)
  *
  * android/test/arm_check.sh builds it for this computer and, as a static Linux
  * program, for 64-bit and 32-bit ARM, runs the ARM builds in an emulator
@@ -21,8 +22,10 @@
 #  include "ivxdrv.h"
 #elif defined(ENGINE_KG)
 #  include "kgdrv.h"
+#elif defined(ENGINE_SBT)
+#  include "sbtdrv.h"
 #else
-#  error "define ENGINE_IVX or ENGINE_KG"
+#  error "define ENGINE_IVX, ENGINE_KG or ENGINE_SBT"
 #endif
 
 static unsigned int g_hash;
@@ -115,6 +118,62 @@ static int run_all(const char *dir22, const char *dir112)
         speak(dir112, "1.12", lang, 4, 180, 50, 50, 20, 8, 80);
     }
     return g_failed;
+}
+
+#elif defined(ENGINE_SBT)
+
+/* one utterance from a fresh engine: the driver's text, a mark, a silence, a lone letter */
+static void speak(int speed, int pitch, int volume, int tone, int tempo, int out_rate, int raw)
+{
+    void *h = sbtd_open();
+    int r;
+
+    sbtd_config(h, SBTD_CFG_TRIM_START, 1);
+    sbtd_config(h, SBTD_CFG_END_PAUSE_MS, 60);
+    sbtd_config(h, SBTD_CFG_RAW_COMMANDS, raw);
+    sbtd_config(h, SBTD_CFG_SAMPLE_RATE, out_rate);
+    sbtd_config(h, SBTD_CFG_LETTERS, 1);
+    sbtd_set(h, SBTD_SPEED, speed);
+    sbtd_set(h, SBTD_PITCH, pitch);
+    sbtd_set(h, SBTD_VOLUME, volume);
+    sbtd_set(h, SBTD_TONE, tone);
+    sbtd_set(h, SBTD_TEMPO, tempo);
+    sbtd_set_volume(h, 80);
+    reset();
+    r = sbtd_begin(h, on_audio, NULL);
+    if (r == 0) r = sbtd_text(h, TEXT, -1);
+    if (r == 0) r = sbtd_mark(h, 7);
+    if (r == 0) r = sbtd_text(h, " Good bye.", -1);
+    if (r == 0) r = sbtd_silence(h, 120);
+    if (r == 0) r = sbtd_text(h, " <<P9>>The <<~EY>> end.", -1);
+    if (r == 0) r = sbtd_end(h);
+    if (r == 0) r = sbtd_speak(h, "q", on_audio, NULL);
+    if (r == 0) r = sbtd_speak(h, "cap Z", on_audio, NULL);
+    sbtd_close(h);
+    printf("%s speed %d pitch %d volume %d tone %d tempo %d rate %d raw %d: result %d, %ld samples, checksum %08x, marks %ld\n",
+           sbtd_language_code(0), speed, pitch, volume, tone, tempo, out_rate, raw, r, g_count, g_hash, g_marks);
+}
+
+static int run_all(const char *unused1, const char *unused2)
+{
+    int step;
+
+    (void)unused1; (void)unused2;
+    speak(5, 5, 5, 0, 100, 0, 0);
+    speak(5, 5, 5, 0, 100, 0, 1);
+    speak(5, 5, 5, 1, 100, 0, 0);
+    for (step = 0; step <= 9; step += 3)
+        speak(step, 9 - step, 2 + step / 2, step & 1, 100, 0, 1);
+    speak(5, 5, 5, 0, 25, 0, 0);
+    speak(5, 5, 5, 0, 60, 0, 0);
+    speak(5, 5, 5, 0, 175, 0, 0);
+    speak(5, 5, 5, 0, 300, 0, 0);
+    speak(9, 2, 5, 0, 600, 0, 0);
+    speak(0, 8, 7, 1, 410, 0, 1);
+    speak(5, 5, 5, 0, 100, 22050, 0);
+    speak(3, 6, 5, 1, 250, 16000, 1);
+    speak(7, 4, 5, 0, 80, 44100, 0);
+    return 0;
 }
 
 #else /* ENGINE_KG */
