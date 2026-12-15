@@ -35,8 +35,9 @@ public final class EngineImpl extends Engine {
 		"How much the pitch moves while speaking. 50 is the speaker's own, 0 is flat.");
 	public static final Setting ASPIRATION_SETTING = Setting.number("aspiration", "Aspiration", 0, 0, 100,
 		"Breath in the voice. 0 is the speaker's own. Near 100 is a whisper.");
-	public static final Setting VOLUME = Setting.number("volume", "Volume", 100, 0, 100,
-		"Loudness of the engine. 100 is full.");
+	public static final Setting VOLUME = Setting.number("volume", "Volume", 100, 50, 100,
+		"Loudness of the engine. 100 is full. It cannot be set below 50, so that a screen reader is never left silent; "
+			+ "make speech quieter with the phone's own volume keys.");
 	public static final Setting PAUSE = Setting.choice("sentencepause", "Longest pause between sentences", "400",
 		new String[] {"0", "600", "400", "250", "150", "80"},
 		new String[] {"As the engine makes them, about 900 milliseconds", "600 milliseconds", "400 milliseconds",
@@ -190,7 +191,10 @@ public final class EngineImpl extends Engine {
 	@Override
 	public void prepare(VoiceInfo voice, Prefs prefs) {
 		synchronized (lock) {
-			handle(voice.language, version(prefs));
+			long h = handle(voice.language, version(prefs));
+			// the volume is the user's (full by default) from the moment the voice is loaded
+			if (h != 0)
+				NativeEngine.setVolume(h, number(prefs, VOLUME));
 		}
 	}
 

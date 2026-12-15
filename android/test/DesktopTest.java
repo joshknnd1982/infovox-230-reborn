@@ -6,8 +6,10 @@ import android.speech.tts.SynthesisRequest;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.Voice;
 
+import io.github.joshknnd1982.tts.DebugLog;
 import io.github.joshknnd1982.tts.Engine;
 import io.github.joshknnd1982.tts.TtsService;
+import io.github.joshknnd1982.tts.Watchdog;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -205,6 +207,7 @@ public class DesktopTest {
 		final String text = repeat(LONG, 40);
 		Heard whole = speak(repeat(LONG, 2));
 		long worst = 0;
+		int hits = 0;
 		for (int i = 0; i < 20; i++) {
 			final long[] stopped = {0};
 			final int wait = 3 + i * 4;
@@ -224,13 +227,17 @@ public class DesktopTest {
 			Heard h = speak(text, "en-US", 100, 100, i % 2 == 0);
 			long returned = System.nanoTime();
 			stopper.join();
-			check(h.result == 1, "a stop from another thread ends the speech: result " + h.result);
-			worst = Math.max(worst, returned - stopped[0]);
+			// the engine is fast: a text it finished before the stop came is not stopped
+			check(h.result == 1 || (h.result == 0 && stopped[0] > returned), "a stop from another thread ends the speech: result " + h.result);
+			if (h.result == 1) {
+				hits++;
+				worst = Math.max(worst, returned - stopped[0]);
+			}
 			Heard after = speak(repeat(LONG, 2));
 			check(after.result == 0 && near(after.size(), whole.size()), "speech after a stop is whole");
 		}
-		check(worst < 100000000L, "speak returns soon after stop: worst " + worst / 1000000.0 + " ms");
-		System.out.println("  speak returns after stop: worst " + Math.round(worst / 10000.0) / 100.0 + " ms");
+		check(hits >= 5 && worst < 100000000L, "speak returns soon after stop: worst " + worst / 1000000.0 + " ms, " + hits + " of 20 stopped");
+		System.out.println("  speak returns after stop: worst " + Math.round(worst / 10000.0) / 100.0 + " ms (" + hits + " of 20 stopped while speaking)");
 		Heard h = new Heard();
 		h.stopAt = 4000;
 		h.result = engine.speak(text, voice("en-US"), 100, 100, true, TtsService.prefs(app), h);
@@ -527,7 +534,8 @@ public class DesktopTest {
 		Heard germanDirect = speak("Eins zwei drei.", "de-DE", 100, 100, true);
 		check(german.finished && near(german.audio.size(), germanDirect.size()), "a voice name in the request wins over its language");
 		Callback unknown = run(service, request("Hello.", "nobody", "jpn", "JPN", ""), 8192);
-		check(unknown.failed && unknown.errorCode == TextToSpeech.ERROR_INVALID_REQUEST && !unknown.started, "a language the engine lacks is refused");
+		check(unknown.finished && !unknown.failed && unknown.faults.isEmpty() && peak(unknown.audio.toByteArray()) > 1000,
+			"a language the engine lacks is spoken with the voice in use, not refused");
 		Callback byLanguage = run(service, request("Hello.", "nobody", "eng", "GBR", ""), 8192);
 		check(byLanguage.finished && byLanguage.audio.size() > 0, "an unknown voice name falls back to the request's language");
 		Callback nothing = run(service, request("", "", "eng", "USA", ""), 8192);
@@ -574,8 +582,95 @@ public class DesktopTest {
 		service.onDestroy();
 	}
 
+	// ---- never silent: volume, watchdog, debug log ----------------------------------------------
+
+	static void testLoudness() {
+		String text = "The quick brown fox jumps over the lazy dog.";
+		int full = peak(speak(text).bytes());
+		check(full >= 16384, "full volume by default: peak " + full + " of 32767");
+		Engine.Setting volume = null;
+		for (Engine.Setting s : engine.settings())
+			if (s.key.equals("volume"))
+				volume = s;
+		check(volume != null && volume.min >= 50 && "100".equals(volume.def), "the volume setting is 100 by default and cannot go below 50");
+		int zero = peak(with("volume", "0", text).bytes()), low = peak(with("volume", "1", text).bytes());
+		check(zero >= full * 4 / 10 && low >= full * 4 / 10, "a stored volume of 0 or 1 is spoken at 50: peaks " + zero + " and " + low + " of " + full);
+		String report = TtsService.selfTest(engine, engine.voices().get(0), TtsService.prefs(app));
+		check(report.contains("result 0") && !report.contains("SILENT") && report.contains("peak"), "the self-test speaks and measures: " + report);
+		System.out.println("  " + report);
+	}
+
+	static void testWatchdog() throws Exception {
+		final int[] fired = {0};
+		Watchdog w = new Watchdog(100, new Runnable() {
+			@Override
+			public void run() {
+				fired[0]++;
+			}
+		});
+		w.begin();
+		Thread.sleep(400);
+		check(w.end() && fired[0] == 1, "an engine stuck without sound is stopped once: " + fired[0]);
+		w.begin();
+		for (int i = 0; i < 8; i++) {
+			Thread.sleep(40);
+			w.out();
+			w.in();
+		}
+		check(!w.end() && fired[0] == 1, "an engine that keeps giving sound is left alone");
+		w.begin();
+		w.out(); // Android holds the sound, as when it waits for the sound before to play
+		Thread.sleep(400);
+		check(!w.end() && fired[0] == 1, "time while Android holds the sound does not count");
+		w.close();
+	}
+
+	static String readFile(File f) throws Exception {
+		return f.isFile() ? new String(java.nio.file.Files.readAllBytes(f.toPath()), "UTF-8") : "";
+	}
+
+	static void testDebugLog(File dir) throws Exception {
+		DebugLog.flush(3000);
+		String log = readFile(new File(dir, DebugLog.FILE));
+		check(log.contains("service starts") && log.contains("service ends"), "the log says when the service starts and ends");
+		check(log.contains("self-test with") && !log.contains("SILENT"), "the log has the self-test at the start, with sound");
+		check(log.contains("speak #") && log.contains("characters") && log.contains("first sound after") && log.contains(": done"),
+			"the log has a line for each request");
+		check(!log.contains("quick brown") && !log.contains("Eins zwei") && !log.contains("Hello"), "the log never holds the words that were spoken");
+		check(log.contains("load language fra-FRA-:"), "the log has the languages Android asked for");
+		stored.put(TtsService.DEBUG_LOG_KEY, Boolean.FALSE);
+		Service quiet = new Service();
+		quiet.onCreate();
+		run(quiet, request("Hello.", "", "eng", "USA", ""), 8192);
+		quiet.onDestroy();
+		stored.remove(TtsService.DEBUG_LOG_KEY);
+		DebugLog.setEnabled(true);
+		DebugLog.flush(3000);
+		String after = readFile(new File(dir, DebugLog.FILE));
+		check(after.contains("turned off") && after.indexOf("speak #", after.indexOf("turned off")) < 0, "turned off in the settings, it writes nothing more");
+		StringBuilder big = new StringBuilder();
+		for (int i = 0; i < 190; i++)
+			big.append('x');
+		for (int i = 0; i < 3000; i++) {
+			DebugLog.log(i + " " + big);
+			if (i % 500 == 0)
+				DebugLog.flush(3000);
+		}
+		DebugLog.flush(3000);
+		File now = new File(dir, DebugLog.FILE), old = new File(dir, DebugLog.OLD_FILE);
+		check(old.isFile() && now.length() <= DebugLog.MAX_BYTES + 120000 && old.length() <= DebugLog.MAX_BYTES + 120000,
+			"the log is two files of about 256 KB at most: " + now.length() + " and " + old.length() + " bytes");
+		String read = DebugLog.read(10000);
+		check(read.length() <= 10100 && read.contains("2999 x"), "reading the log gives its newest part");
+		DebugLog.clear();
+		DebugLog.flush(3000);
+		check(!old.isFile() && readFile(now).contains("cleared") && readFile(now).length() < 200, "clear deletes it");
+	}
+
 	public static void main(String[] args) throws Exception {
 		long begun = System.currentTimeMillis();
+		File logs = new File(System.getProperty("java.io.tmpdir"), "tts-desktop-test-log-" + System.nanoTime());
+		DebugLog.open(logs);
 		for (String arg : args) {
 			String[] pair = arg.split("=", 2);
 			AssetManager.folders.put(pair[0], new File(pair[1]));
@@ -596,8 +691,14 @@ public class DesktopTest {
 		testLatency();
 		System.out.println("testSettings");
 		testSettings();
+		System.out.println("testLoudness");
+		testLoudness();
+		System.out.println("testWatchdog");
+		testWatchdog();
 		System.out.println("testService");
 		testService();
+		System.out.println("testDebugLog");
+		testDebugLog(logs);
 		engine.close();
 		System.out.println("android desktop test (" + engine.name() + ", Java " + System.getProperty("java.version") + "): " + checks + " checks, "
 			+ failures + " failures, " + (System.currentTimeMillis() - begun) / 1000 + " s");
