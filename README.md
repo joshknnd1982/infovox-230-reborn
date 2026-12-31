@@ -108,3 +108,22 @@ Installers, the add-on and the APK are on the [Releases page](https://github.com
 
 See [`REFERENCE.md`](REFERENCE.md) for the technical findings (synth, `.ivx` format,
 rule bytecode) and [`AGENTS.md`](AGENTS.md) for the working conventions.
+
+## Sona Linux and NixOS
+
+Infovox 230 speaks on [Sona Linux](https://www.sonalinux.com) and NixOS (64-bit PCs) through Speech Dispatcher, so Linda, Orca and Fenrir can use it.
+
+1. From the release named "Sona Linux and NixOS" on the [releases page](https://github.com/joshknnd1982/infovox-230-reborn/releases), download `infovox230-speechd-1.0.0-x86_64-linux.nix-closure.xz` and `infovox230-speechd-1.0.0-x86_64-linux.store-path.txt`.
+2. In a terminal, in the folder with both files:
+
+   ```sh
+   xz -dc infovox230-speechd-1.0.0-x86_64-linux.nix-closure.xz | sudo nix-store --import
+   nix profile add $(cat infovox230-speechd-1.0.0-x86_64-linux.store-path.txt)
+   infovox230-voice-setup
+   ```
+
+3. Choose the voice in Sona Manager, Speech, or try it: `spd-say -o infovox230 hello`
+
+`infovox230-voice-setup --remove` takes the voice out again.
+
+To build it yourself instead, in this folder: `nix-build -E 'with import <nixpkgs> { config.allowUnfree = true; }; callPackage ./package.nix { }'`
