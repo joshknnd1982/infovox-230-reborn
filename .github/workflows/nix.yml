@@ -39,7 +39,7 @@ jobs:
           python3 -m venv /tmp/asr && /tmp/asr/bin/pip -q install faster-whisper
           N='https://github.com/NixOS/nixpkgs/archive/${{ env.NIXPKGS_REV }}.tar.gz'
           nix build --impure --out-link espeak --expr "(import (fetchTarball \"$N\") { }).espeak-ng"
-          nix-shell -I nixpkgs="$N" -p gcc gnumake alsa-lib --run 'make ARCH=64 all' 2>&1 | tail -5 || true
+          nix-shell -I nixpkgs="$N" -p gcc gnumake alsa-lib --run 'touch src/*_data.c; sleep 1; make ARCH=64 build/linux64/ivxsay' 2>&1 | tail -4 || true
           export IVXSAY=$(find build* -name ivxsay -type f | head -1); echo "ivxsay: $IVXSAY"; ls ivx22 bin | head -40
           cat > linux/try.py <<'END'
           import difflib, os, re, subprocess, unicodedata, wave, numpy as np
@@ -84,8 +84,14 @@ jobs:
           show("own-program-1.12", own("bin"))
           show("module-2.2", module(""))
           show("module-1.12", module("Rules 1.12"))
-          show("module-2.2-slower", module("", -30))
-          show("module-2.2-woman", module("", 0, "female1"))
+          # the sound itself: how alike the module's and the own program's are, at the best shift
+          for who, folder, conf_line in (("2.2", "ivx22", ""), ("1.12", "bin", "Rules 1.12")):
+              for t in T:
+                  a, ra = module(conf_line)(t); b, rb = own(folder)(t)
+                  a = np.array(a, dtype=np.float64); b = np.array(b, dtype=np.float64)
+                  a = np.interp(np.arange(0, len(a), ra / 8000), np.arange(len(a)), a); b = np.interp(np.arange(0, len(b), rb / 8000), np.arange(len(b)), b)
+                  n = len(a) + len(b); c = np.fft.irfft(np.fft.rfft(a, n) * np.conj(np.fft.rfft(b, n)), n)
+                  print("DUTCH alike", who, f"{abs(c).max() / np.sqrt((a * a).sum() * (b * b).sum()):.3f}", f"lengths {len(a) / 8000:.2f} s and {len(b) / 8000:.2f} s, rates {ra} and {rb}", flush=True)
           END
           PATH=$PWD/espeak/bin:$PATH /tmp/asr/bin/python linux/try.py; rm linux/try.py
       - name: Measure how quickly it answers
