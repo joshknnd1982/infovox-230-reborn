@@ -56,11 +56,14 @@ stdenv.mkDerivation {
     for f in say voice-setup; do
       substitute linux/$f.sh $out/bin/infovox230-$f \
         --subst-var-by shell ${stdenv.shell} --subst-var out \
-        --subst-var-by coreutils ${coreutils} --subst-var-by pipewire ${pipewire} \
+        --subst-var-by coreutils ${coreutils} \
         --subst-var-by module infovox230 --subst-var-by command infovox230 \
         --subst-var-by title "Infovox 230"
       chmod 755 $out/bin/infovox230-$f
     done
+    mkdir -p $out/share/applications
+    substitute linux/voice-setup.desktop $out/share/applications/infovox230-voice-setup.desktop \
+      --subst-var-by command infovox230 --subst-var-by title "Infovox 230"
     runHook postInstall
   '';
 
