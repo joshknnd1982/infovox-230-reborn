@@ -128,4 +128,14 @@ Infovox 230 speaks on [Sona Linux](https://www.sonalinux.com) and NixOS (64-bit 
 
 `infovox230-voice-setup --remove` takes the voice out again.
 
+Fenrir, the screen reader of the text consoles, runs as root and has a Speech Dispatcher of its own. `infovox230-voice-setup --console` adds the voice there too; it asks for your password. On NixOS, [nixos-module.nix](nixos-module.nix) adds the voice for everybody on the computer.
+
+Rate, pitch, volume, voice and language are set in the screen reader. The engine's own settings have a command, and a change is heard in the next words spoken:
+
+```sh
+infovox230-settings                 # lists them, and what they are now
+infovox230-settings EndPause 100   # changes one
+infovox230-settings --help          # says the rest
+```
+
 To build it yourself instead, in this folder: `nix-build -E 'with import <nixpkgs> { config.allowUnfree = true; }; callPackage ./package.nix { }'`

@@ -19,6 +19,35 @@ env:
   NIXPKGS_REV: d4f25a3e562008648d45bcf2d70bcc7422cad84e
 
 jobs:
+  # The package without its own long checks: how it sounds and how quickly.
+  # The computer does nothing else while the speed is measured.
+  listen:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: cachix/install-nix-action@v31
+      - name: Build
+        run: |
+          nix build -L --impure --out-link quick --expr '
+            let pkgs = import (fetchTarball "https://github.com/NixOS/nixpkgs/archive/${{ env.NIXPKGS_REV }}.tar.gz") {
+                  config.allowUnfree = true; };
+            in (pkgs.callPackage ./package.nix { }).overrideAttrs { doCheck = false; }'
+      - name: Measure how quickly it answers
+        run: python3 linux/test_latency.py ./quick/bin/sd_infovox230
+      - name: Hear it through a real Speech Dispatcher
+        if: success() || failure()
+        run: |
+          nix shell --impure --expr '
+            let pkgs = import (fetchTarball "https://github.com/NixOS/nixpkgs/archive/${{ env.NIXPKGS_REV }}.tar.gz") { };
+            in pkgs.symlinkJoin { name = "speech-tools"; paths = with pkgs; [ speechd pulseaudio python3 ]; }' \
+            --command env HEARD=$PWD/heard.wav sh linux/test_server.sh ./quick infovox230 infovox230
+      - name: Write down what was heard, in every language
+        if: success() || failure()
+        run: |
+          python3 -m venv /tmp/asr && /tmp/asr/bin/pip -q install faster-whisper
+          /tmp/asr/bin/python linux/test_languages.py ./quick/bin/sd_infovox230
+
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -28,27 +57,13 @@ jobs:
         with:
           extra_nix_config: |
             sandbox = true
-      - name: Build
+      - name: Build, with every check
         run: |
           nix build -L --impure --out-link result --expr '
             let pkgs = import (fetchTarball "https://github.com/NixOS/nixpkgs/archive/${{ env.NIXPKGS_REV }}.tar.gz") {
                   config.allowUnfree = true; };
             in pkgs.callPackage ./package.nix { }'
           find -L result -maxdepth 4 | head -60
-      - name: Hear it through a real Speech Dispatcher
-        run: |
-          nix shell --impure --expr '
-            let pkgs = import (fetchTarball "https://github.com/NixOS/nixpkgs/archive/${{ env.NIXPKGS_REV }}.tar.gz") { };
-            in pkgs.symlinkJoin { name = "speech-tools"; paths = with pkgs; [ speechd pulseaudio python3 ]; }' \
-            --command env HEARD=$PWD/heard.wav sh linux/test_server.sh ./result infovox230 infovox230
-      - name: Measure how quickly it answers
-        if: success() || failure()
-        run: python3 linux/test_latency.py ./result/bin/sd_infovox230
-      - name: Write down what was heard, in every language
-        if: success() || failure()
-        run: |
-          python3 -m venv /tmp/asr && /tmp/asr/bin/pip -q install faster-whisper
-          /tmp/asr/bin/python linux/test_languages.py ./result/bin/sd_infovox230
       - name: Export the package and everything it needs
         run: |
           mkdir -p dist
