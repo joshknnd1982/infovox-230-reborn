@@ -33,6 +33,61 @@ jobs:
             let pkgs = import (fetchTarball "https://github.com/NixOS/nixpkgs/archive/${{ env.NIXPKGS_REV }}.tar.gz") {
                   config.allowUnfree = true; };
             in (pkgs.callPackage ./package.nix { }).overrideAttrs { doCheck = false; }'
+      - name: Try out Dutch (for now)
+        if: success() || failure()
+        run: |
+          python3 -m venv /tmp/asr && /tmp/asr/bin/pip -q install faster-whisper
+          N='https://github.com/NixOS/nixpkgs/archive/${{ env.NIXPKGS_REV }}.tar.gz'
+          nix build --impure --out-link espeak --expr "(import (fetchTarball \"$N\") { }).espeak-ng"
+          nix-shell -I nixpkgs="$N" -p gcc gnumake alsa-lib --run 'make ARCH=64 all' 2>&1 | tail -5 || true
+          export IVXSAY=$(find build* -name ivxsay -type f | head -1); echo "ivxsay: $IVXSAY"; ls ivx22 bin | head -40
+          cat > linux/try.py <<'END'
+          import difflib, os, re, subprocess, unicodedata, wave, numpy as np
+          from faster_whisper import WhisperModel
+          from test_module import Module
+          T = ["Goedemorgen. Vandaag is het weer heel mooi en we lopen naar de markt.",
+               "Mijn broer woont in Amsterdam en werkt in een grote winkel.",
+               "Wat kost dit boek? Het kost twaalf euro.",
+               "De kinderen spelen buiten in de tuin met een rode bal."]
+          M = WhisperModel("large-v3-turbo", device="cpu", compute_type="int8", cpu_threads=4)
+          plain = lambda s: re.sub(r"[^\w ]", "", "".join(c for c in unicodedata.normalize("NFKD", s.lower()) if not unicodedata.combining(c)))
+          def hear(pcm, rate, t):
+              x = np.array(pcm, dtype=np.float32) / 32768
+              x = np.interp(np.arange(0, len(x), rate / 16000), np.arange(len(x)), x).astype(np.float32)
+              g = " ".join(s.text.strip() for s in M.transcribe(x, language="nl", beam_size=1)[0])
+              return 100 * difflib.SequenceMatcher(None, plain(t), plain(g), autojunk=False).ratio(), g
+          def wav(f):
+              with wave.open(f) as w: return np.frombuffer(w.readframes(w.getnframes()), np.int16), w.getframerate()
+          def show(who, f):
+              total = 0
+              for t in T:
+                  try: s, g = hear(*f(t), t)
+                  except Exception as e: s, g = 0, repr(e)
+                  total += s; print("DUTCH", who, f"{s:.0f}", g, flush=True)
+              print("DUTCH", who, "together", f"{total / len(T):.0f}", flush=True)
+          def espeak(t):
+              subprocess.run(["espeak-ng", "-v", "nl", "-w", "/tmp/e.wav", t], check=True); return wav("/tmp/e.wav")
+          def own(folder):
+              def f(t):
+                  subprocess.run([os.environ["IVXSAY"], "-l", f"{folder}/durules.ivx", "-o", "/tmp/i.wav", t], check=True); return wav("/tmp/i.wav")
+              return f
+          conf = os.path.expanduser("~/.config/speech-voices/infovox230.conf"); os.makedirs(os.path.dirname(conf), exist_ok=True)
+          def module(settings, rate=0, voice="male1"):
+              def f(t):
+                  open(conf, "w").write(settings + "\n")
+                  m = Module("./quick/bin/sd_infovox230"); m.ask("INIT"); m.send("AUDIO"); m.reply(); m.send("audio_output_method=server", "."); m.reply()
+                  m.set(rate=rate, pitch=0, volume=100, voice=voice, language="nl-NL", synthesis_voice="NULL")
+                  r = m.speak(f"<speak>{t}</speak>"); m.ask("QUIT"); return r["pcm"], r["rate"]
+              return f
+          show("espeak", espeak)
+          show("own-program-2.2", own("ivx22"))
+          show("own-program-1.12", own("bin"))
+          show("module-2.2", module(""))
+          show("module-1.12", module("Rules 1.12"))
+          show("module-2.2-slower", module("", -30))
+          show("module-2.2-woman", module("", 0, "female1"))
+          END
+          PATH=$PWD/espeak/bin:$PATH /tmp/asr/bin/python linux/try.py; rm linux/try.py
       - name: Measure how quickly it answers
         run: python3 linux/test_latency.py ./quick/bin/sd_infovox230
       - name: Hear it through a real Speech Dispatcher
