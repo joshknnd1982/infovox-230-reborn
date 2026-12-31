@@ -46,8 +46,8 @@ jobs:
         if: success() || failure()
         run: |
           python3 -m venv /tmp/asr && /tmp/asr/bin/pip -q install faster-whisper
-          sudo apt-get install -y -q espeak-ng > /dev/null
-          /tmp/asr/bin/python linux/test_languages.py ./quick/bin/sd_infovox230
+          nix build --impure --out-link espeak --expr '(import (fetchTarball "https://github.com/NixOS/nixpkgs/archive/${{ env.NIXPKGS_REV }}.tar.gz") { }).espeak-ng'
+          PATH=$PWD/espeak/bin:$PATH /tmp/asr/bin/python linux/test_languages.py ./quick/bin/sd_infovox230
 
   build:
     runs-on: ubuntu-24.04
