@@ -6,8 +6,8 @@
 #   bin/sd_infovox230               the Speech Dispatcher module (linux/)
 #   bin/infovox230-say       says a text without Speech Dispatcher
 #   bin/infovox230-voice-setup   adds the voice to your own Speech Dispatcher
-# A NixOS module can use passthru.speechdModules and the files under
-# libexec and etc instead.
+#   bin/infovox230-settings  the engine's own settings
+# nixos-module.nix adds the voice for everybody on a computer.
 #
 # License: this repository gives no license for the engine, which was rebuilt
 # from a commercial program or carries data from one (README.md), so the
@@ -30,6 +30,9 @@ stdenv.mkDerivation {
              src/tp_data lib/infovox230 lib/ivxdict; do echo $f; done \
       | xargs -P $NIX_BUILD_CORES -I{} sh -c '$CC -std=c11 -O2 -fno-strict-aliasing -msse2 -mfpmath=sse \
           -Isrc -Itools/ghidra -Iinclude -Ilib -DIVX_STATIC -c {}.c -o obj/$(basename {}).o'
+    mkdir -p rules/ivx112              # two versions of the language rules
+    cp -r ivx22 rules/
+    cp bin/*.ivx rules/ivx112/
     $CC -std=gnu11 -O2 -Iinclude -DIVX_STATIC tests/api_test.c obj/*.o -lm -o api_test
     $CC -std=gnu11 -O2 -Wall -Wextra -Ilinux -Iinclude -Idriver -DIVX_STATIC -DIVD_STATIC \
       -DSDM_DATADIR="\"$out/share/infovox230\"" -o sd_infovox230 \
@@ -41,7 +44,7 @@ stdenv.mkDerivation {
   checkPhase = ''
     runHook preCheck
     ./api_test
-    export SDM_DATADIR="$PWD/ivx22"
+    export SDM_DATADIR="$PWD/rules"
     python3 linux/test_module.py ./sd_infovox230
     runHook postCheck
   '';
@@ -52,8 +55,8 @@ stdenv.mkDerivation {
     mkdir -p $out/libexec/speech-dispatcher-modules $out/share/infovox230
     ln -s $out/bin/sd_infovox230 $out/libexec/speech-dispatcher-modules/sd_infovox230
     install -Dm644 linux/infovox230.conf $out/etc/speech-dispatcher/modules/infovox230.conf
-    cp ivx22/*.ivx $out/share/infovox230/
-    for f in say voice-setup; do
+    cp -r rules/. $out/share/infovox230/
+    for f in say settings voice-setup; do
       substitute linux/$f.sh $out/bin/infovox230-$f \
         --subst-var-by shell ${stdenv.shell} --subst-var out \
         --subst-var-by coreutils ${coreutils} \

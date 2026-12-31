@@ -41,19 +41,14 @@ jobs:
             let pkgs = import (fetchTarball "https://github.com/NixOS/nixpkgs/archive/${{ env.NIXPKGS_REV }}.tar.gz") { };
             in pkgs.symlinkJoin { name = "speech-tools"; paths = with pkgs; [ speechd pulseaudio python3 ]; }' \
             --command env HEARD=$PWD/heard.wav sh linux/test_server.sh ./result infovox230 infovox230
-      - name: Write down what was heard
-        continue-on-error: true
+      - name: Measure how quickly it answers
+        if: success() || failure()
+        run: python3 linux/test_latency.py ./result/bin/sd_infovox230
+      - name: Write down what was heard, in every language
+        if: success() || failure()
         run: |
           python3 -m venv /tmp/asr && /tmp/asr/bin/pip -q install faster-whisper
-          /tmp/asr/bin/python - <<'END'
-          import wave, numpy as np
-          from faster_whisper import WhisperModel
-          w = wave.open("heard.wav")
-          x = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32768
-          x = np.interp(np.arange(0, len(x), w.getframerate() / 16000), np.arange(len(x)), x).astype(np.float32)
-          segments, _ = WhisperModel("small.en", device="cpu", compute_type="int8").transcribe(x)
-          print("HEARD:", " ".join(s.text.strip() for s in segments))
-          END
+          /tmp/asr/bin/python linux/test_languages.py ./result/bin/sd_infovox230
       - name: Export the package and everything it needs
         run: |
           mkdir -p dist
