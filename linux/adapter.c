@@ -14,7 +14,8 @@ const int sdm_charset = SDM_UTF8;
 const int sdm_max_chunk = 0;             /* it streams, and makes its own pauses */
 const int sdm_gap_ms = 0;
 const int sdm_cut_at_marks = 0;
-const char *const sdm_names = "";
+const char *const sdm_names = "*_~^|\\";
+const int sdm_has_pitch = 1;
 static void *h;
 static char folder[1024];
 static int loaded = -1;

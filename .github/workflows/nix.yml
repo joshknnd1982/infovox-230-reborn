@@ -46,6 +46,7 @@ jobs:
         if: success() || failure()
         run: |
           python3 -m venv /tmp/asr && /tmp/asr/bin/pip -q install faster-whisper
+          sudo apt-get install -y -q espeak-ng > /dev/null
           /tmp/asr/bin/python linux/test_languages.py ./quick/bin/sd_infovox230
 
   build:
