@@ -37,7 +37,7 @@ of 1998. Each has its own pronunciation rules and word lists, and the same
 sound engine, rebuilt from 1.12, speaks both. There are two ways to choose:
 
   - In a screen reader, by the voice. Every voice is there three times, for
-    example "English (American) Male", and the same name with "+synth version
+    example "American English Male", and the same name with "+synth version
     2.2" and with "+synth version 1.12" after it. In Linda the version is a
     setting of its own in the voice settings: Synth version, or Variant in a
     Linda that does not have that name for it yet. Orca and Fenrir have all the
