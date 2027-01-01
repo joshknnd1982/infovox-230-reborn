@@ -287,6 +287,40 @@ def language_tests(m, voices):
     m.set(language="en-US")
 
 
+def version_tests(m, module, voices):
+    """Infovox 230 has two versions. The setting SynthVersion chooses between them for the plain voices, and
+    every voice is also there with each version in its name, as eSpeak NG names its variants."""
+    plain = [v for v in voices if v[2] == "none"]
+    versions = list(dict.fromkeys(v[2] for v in voices if v[2] != "none"))
+    check("two synth versions", versions == ["synth version 2.2", "synth version 1.12"], ", ".join(versions))
+    check("the plain voices come first, and each has both versions",
+          voices == plain + [[f"{n}+{x}", tag, x] for x in versions for n, tag, _ in plain], f"{len(plain)} voices")
+    conf = f"{HOME}/.config/speech-voices/infovox230.conf"
+    os.makedirs(os.path.dirname(conf), exist_ok=True)
+
+    def setting(value):
+        r = subprocess.run([module, "--settings", "SynthVersion", value], capture_output=True, text=True)
+        return r.returncode == 0 and r.stdout.startswith("SynthVersion is ")
+
+    def say(name, tag):
+        m.set(synthesis_voice=name, language=tag)
+        x = m.speak(f"<speak>{SENTENCES[tag.split('-')[0].lower()]}</speak>")
+        return x["pcm"].tobytes() if x["events"][-1] == "702 END" and loud(x["pcm"]) > 1000 else b""
+
+    first = list({v[1]: v for v in reversed(plain)}.values())[::-1]      # one voice of each language
+    heard = {}
+    for value in ("2.2", "1.12"):
+        check(f"SynthVersion {value} is taken", setting(value))
+        for name, tag, _ in first:
+            heard[value, tag] = [say(name, tag)] + [say(f"{name}+{x}", tag) for x in versions]
+    for name, tag, _ in first:
+        new, old = heard["2.2", tag], heard["1.12", tag]
+        check(f"synth versions of {tag}", all(new) and new[0] == new[1] == old[1] and old[0] == old[2] == new[2] != new[1],
+              f"{len(new[1]) // 2} and {len(new[2]) // 2} samples")
+    setting("default")
+    m.set(synthesis_voice="NULL", language="en-US")
+
+
 def same_sound(a, b):
     """Whether two sounds are the same to a listener. CyberTalk's never are quite: a few samples of one are off by up to 8 of 32768."""
     if a == b or len(a) != len(b):
@@ -443,6 +477,8 @@ def main():
     m.set(synthesis_voice="NULL")
     if len({v[1] for v in voices}) > 1:
         language_tests(m, voices)
+    if engine == "infovox230":
+        version_tests(m, sys.argv[1], voices)
     if subprocess.run([sys.argv[1], "--options"], capture_output=True, stdin=subprocess.DEVNULL).returncode == 0:
         settings_tests(m, sys.argv[1])
         edge_tests(sys.argv[1])

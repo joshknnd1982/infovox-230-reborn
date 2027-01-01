@@ -32,6 +32,21 @@ the next words spoken have it:
     infovox230-settings
     infovox230-settings EndPause 100
 
+Synth version: there are two versions of Infovox 230 here, 2.2 of 2002 and 1.12
+of 1998. Each has its own pronunciation rules and word lists, and the same
+sound engine, rebuilt from 1.12, speaks both. There are two ways to choose:
+
+  - In a screen reader, by the voice. Every voice is there three times, for
+    example "English (American) Male", and the same name with "+synth version
+    2.2" and with "+synth version 1.12" after it. In Linda the version is a
+    setting of its own in the voice settings: Synth version, or Variant in a
+    Linda that does not have that name for it yet. Orca and Fenrir have all the
+    names in their lists of voices.
+  - For the voices with no version in their name, by a setting. It is 2.2 until
+    you change it:
+
+        infovox230-settings SynthVersion 1.12
+
 Without Speech Dispatcher:
 
     infovox230-say "Hello"
