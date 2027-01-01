@@ -113,12 +113,12 @@ rule bytecode) and [`AGENTS.md`](AGENTS.md) for the working conventions.
 
 Infovox 230 speaks on [Sona Linux](https://www.sonalinux.com) and NixOS (64-bit PCs) through Speech Dispatcher, so Linda, Orca and Fenrir can use it.
 
-1. From the release named "Sona Linux and NixOS" on the [releases page](https://github.com/joshknnd1982/infovox-230-reborn/releases), download `infovox230-speechd-1.1.0-x86_64-linux.nix-closure.xz` and `infovox230-speechd-1.1.0-x86_64-linux.store-path.txt`.
+1. From the release named "Sona Linux and NixOS" on the [releases page](https://github.com/joshknnd1982/infovox-230-reborn/releases), download `infovox230-speechd-1.1.1-x86_64-linux.nix-closure.xz` and `infovox230-speechd-1.1.1-x86_64-linux.store-path.txt`.
 2. In a terminal, in the folder with both files:
 
    ```sh
-   xz -dc infovox230-speechd-1.1.0-x86_64-linux.nix-closure.xz | sudo nix-store --import
-   nix profile add $(cat infovox230-speechd-1.1.0-x86_64-linux.store-path.txt)
+   xz -dc infovox230-speechd-1.1.1-x86_64-linux.nix-closure.xz | sudo nix-store --import
+   nix profile add $(cat infovox230-speechd-1.1.1-x86_64-linux.store-path.txt)
    infovox230-voice-setup
    ```
 
