@@ -113,12 +113,12 @@ rule bytecode) and [`AGENTS.md`](AGENTS.md) for the working conventions.
 
 Infovox 230 speaks on [Sona Linux](https://www.sonalinux.com) and NixOS (64-bit PCs) through Speech Dispatcher, so Linda, Orca and Fenrir can use it.
 
-1. From the release named "Sona Linux and NixOS" on the [releases page](https://github.com/joshknnd1982/infovox-230-reborn/releases), download `infovox230-speechd-1.0.0-x86_64-linux.nix-closure.xz` and `infovox230-speechd-1.0.0-x86_64-linux.store-path.txt`.
+1. From the release named "Sona Linux and NixOS" on the [releases page](https://github.com/joshknnd1982/infovox-230-reborn/releases), download `infovox230-speechd-1.1.0-x86_64-linux.nix-closure.xz` and `infovox230-speechd-1.1.0-x86_64-linux.store-path.txt`.
 2. In a terminal, in the folder with both files:
 
    ```sh
-   xz -dc infovox230-speechd-1.0.0-x86_64-linux.nix-closure.xz | sudo nix-store --import
-   nix profile add $(cat infovox230-speechd-1.0.0-x86_64-linux.store-path.txt)
+   xz -dc infovox230-speechd-1.1.0-x86_64-linux.nix-closure.xz | sudo nix-store --import
+   nix profile add $(cat infovox230-speechd-1.1.0-x86_64-linux.store-path.txt)
    infovox230-voice-setup
    ```
 
@@ -129,6 +129,11 @@ Infovox 230 speaks on [Sona Linux](https://www.sonalinux.com) and NixOS (64-bit 
 `infovox230-voice-setup --remove` takes the voice out again.
 
 Fenrir, the screen reader of the text consoles, runs as root and has a Speech Dispatcher of its own. `infovox230-voice-setup --console` adds the voice there too; it asks for your password. On NixOS, [nixos-module.nix](nixos-module.nix) adds the voice for everybody on the computer.
+
+There are two versions of Infovox 230 to choose from, 2.2 of 2002 and 1.12 of 1998. Each has its own pronunciation rules and word lists; the same sound engine, rebuilt from 1.12, speaks both. Choose the synth version in one of two ways:
+
+- In the screen reader, by the voice. Each voice is listed three times: its plain name, and that name with "+synth version 2.2" and with "+synth version 1.12". Linda shows the versions as a setting of their own in its voice settings: Synth version, or Variant in a Linda that does not have that name for it yet. In Orca and Fenrir, pick the name from the list of voices.
+- For the plain voices, with the setting `SynthVersion`, which is 2.2 until you change it: `infovox230-settings SynthVersion 1.12`
 
 Rate, pitch, volume, voice and language are set in the screen reader. The engine's own settings have a command, and a change is heard in the next words spoken:
 

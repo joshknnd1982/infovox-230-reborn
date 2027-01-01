@@ -6,6 +6,7 @@ voice and language speaks and that every setting really changes something. How
 quick it is, test_latency.py measures: this one runs while a package is built,
 and a busy computer must not keep anybody from installing it."""
 import array, math, os, queue, re, struct, subprocess, sys, tempfile, threading, time, wave
+from concurrent.futures import ThreadPoolExecutor
 
 HOME = tempfile.mkdtemp(prefix="voice-test-")       # so that nobody's own settings are used or changed
 os.environ.update(HOME=HOME, XDG_CONFIG_HOME=HOME + "/.config")
@@ -287,6 +288,39 @@ def language_tests(m, voices):
     m.set(language="en-US")
 
 
+def version_tests(module, voices):
+    """Infovox 230 has two versions. The setting SynthVersion chooses between them for the plain voices, and
+    every voice is also there with each version in its name, as eSpeak NG names its variants."""
+    plain = [v for v in voices if v[2] == "none"]
+    versions = list(dict.fromkeys(v[2] for v in voices if v[2] != "none"))
+    check("two synth versions", versions == ["synth version 2.2", "synth version 1.12"], ", ".join(versions))
+    check("the plain voices come first, and each has both versions",
+          voices == plain + [[f"{n}+{x}", tag, x] for x in versions for n, tag, _ in plain], f"{len(plain)} voices")
+    first = {}                           # one voice of each language
+    for name, tag, _ in plain:
+        first.setdefault(tag, name)
+
+    def say(job):
+        """From a new start each time: the noise in the voices goes on from one message to the next."""
+        tag, name, setting = job
+        path = f"{HOME}/version-{tag}-{len(name)}-{setting}.wav"
+        text = SENTENCES[tag.split("-")[0].lower()]
+        r = subprocess.run([module, "--wav", path, "-v", name, "-o", f"SynthVersion={setting}", text], capture_output=True, text=True)
+        if r.returncode:
+            return r.stderr.encode()
+        with wave.open(path) as w:
+            return w.readframes(w.getnframes())
+
+    jobs = [(tag, name + end, setting) for tag, name in first.items()
+            for end in ("", "+synth version 2.2", "+synth version 1.12") for setting in ("2.2", "1.12")]
+    with ThreadPoolExecutor(os.cpu_count() or 1) as pool:
+        heard = list(pool.map(say, jobs))
+    for i, tag in enumerate(first):
+        new, old, new_a, new_b, old_a, old_b = heard[i * 6:i * 6 + 6]
+        check(f"synth versions of {tag}, by setting and by name", min(len(new), len(old)) > 40000 and new != old
+              and new == new_a == new_b and old == old_a == old_b, f"{len(new) // 2} and {len(old) // 2} samples")
+
+
 def same_sound(a, b):
     """Whether two sounds are the same to a listener. CyberTalk's never are quite: a few samples of one are off by up to 8 of 32768."""
     if a == b or len(a) != len(b):
@@ -443,6 +477,8 @@ def main():
     m.set(synthesis_voice="NULL")
     if len({v[1] for v in voices}) > 1:
         language_tests(m, voices)
+    if engine == "infovox230":
+        version_tests(sys.argv[1], voices)
     if subprocess.run([sys.argv[1], "--options"], capture_output=True, stdin=subprocess.DEVNULL).returncode == 0:
         settings_tests(m, sys.argv[1])
         edge_tests(sys.argv[1])
